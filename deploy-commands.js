@@ -13,11 +13,19 @@ const rest = new REST().setToken(process.env.DISCORD_TOKEN);
 
 (async () => {
   try {
-    await rest.put(
-      Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID),
-      { body: commands }
-    );
-    console.log(`✅ ${commands.length} commande(s) enregistrée(s).`);
+    // Commandes globales : disponibles sur tous les serveurs où Aiby est présent
+    await rest.put(Routes.applicationCommands(process.env.CLIENT_ID), { body: commands });
+    console.log(`✅ ${commands.length} commande(s) globale(s) enregistrée(s).`);
+
+    // Nettoyage : supprime les anciennes commandes de ton serveur de test,
+    // sinon chaque commande apparaîtrait en double là-bas
+    if (process.env.GUILD_ID) {
+      await rest.put(
+        Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID),
+        { body: [] }
+      );
+      console.log('🧹 Anciennes commandes du serveur de test supprimées.');
+    }
   } catch (error) {
     console.error(error);
   }
