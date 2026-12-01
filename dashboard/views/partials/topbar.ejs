@@ -1,0 +1,12 @@
+<header class="topbar">
+  <a class="brand" href="/servers">Aiby</a>
+  <span class="muted">Le Bureau des Otakus</span>
+  <div class="spacer"></div>
+  <% if (user) { %>
+    <div class="me"><img src="<%= user.avatar %>" alt=""><span><%= user.name %></span></div>
+    <form method="post" action="/logout">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="btn ghost" type="submit">Déconnexion</button>
+    </form>
+  <% } %>
+</header>

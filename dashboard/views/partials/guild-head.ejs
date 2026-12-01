@@ -1,0 +1,22 @@
+<%- include('head', { title }) %>
+<%- include('topbar') %>
+<div class="layout">
+  <aside class="sidebar">
+    <a class="guild-id" href="/guild/<%= guild.id %>">
+      <% if (guild.icon) { %>
+        <img src="<%= guild.icon %>" alt="">
+      <% } else { %>
+        <span class="ph"><%= guild.name.charAt(0) %></span>
+      <% } %>
+      <strong><%= guild.name %></strong>
+    </a>
+    <nav>
+      <a class="<%= active === 'overview' ? 'on' : '' %>" href="/guild/<%= guild.id %>">🏠 Vue d'ensemble</a>
+      <a class="<%= active === 'welcome' ? 'on' : '' %>" href="/guild/<%= guild.id %>/welcome">👋 Bienvenue</a>
+      <a class="<%= active === 'goodbye' ? 'on' : '' %>" href="/guild/<%= guild.id %>/goodbye">🚪 Au revoir</a>
+      <a class="<%= active === 'roles' ? 'on' : '' %>" href="/guild/<%= guild.id %>/roles">🎭 Reaction Rôles</a>
+      <span class="soon">🔎 Recherche <em>bientôt</em></span>
+    </nav>
+    <a class="back" href="/servers">← Changer de serveur</a>
+  </aside>
+  <main class="content">

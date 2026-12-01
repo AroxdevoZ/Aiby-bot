@@ -1,0 +1,44 @@
+const { Events, MessageFlags } = require('discord.js');
+const { handleReactionRoleComponent } = require('../modules/reactionRoles');
+
+module.exports = {
+  name: Events.InteractionCreate,
+  async execute(interaction) {
+    try {
+      // Commandes slash
+      if (interaction.isChatInputCommand()) {
+        const command = interaction.client.commands.get(interaction.commandName);
+        if (command) await command.execute(interaction);
+        return;
+      }
+
+      // Autocomplétion
+      if (interaction.isAutocomplete()) {
+        const command = interaction.client.commands.get(interaction.commandName);
+        if (command?.autocomplete) await command.autocomplete(interaction);
+        return;
+      }
+
+      // Menus et boutons des rôles réaction
+      if (
+        (interaction.isStringSelectMenu() || interaction.isButton()) &&
+        interaction.customId.startsWith('rr:')
+      ) {
+        await handleReactionRoleComponent(interaction);
+      }
+    } catch (error) {
+      console.error('[Erreur interaction]', error);
+      if (interaction.isAutocomplete()) return;
+
+      const msg = {
+        content: '❌ Une erreur est survenue. Réessaie dans un instant.',
+        flags: MessageFlags.Ephemeral,
+      };
+      if (interaction.replied || interaction.deferred) {
+        await interaction.followUp(msg).catch(() => {});
+      } else {
+        await interaction.reply(msg).catch(() => {});
+      }
+    }
+  },
+};

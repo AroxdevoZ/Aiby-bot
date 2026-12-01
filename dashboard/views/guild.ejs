@@ -1,0 +1,16 @@
+<%- include('partials/guild-head', { title: "Vue d'ensemble", guild, active }) %>
+<h1>Vue d'ensemble</h1>
+<p class="muted">Configure Aiby pour <strong><%= guild.name %></strong>.</p>
+
+<div class="grid">
+  <% modules.forEach(m => { %>
+    <a class="card module <%= m.href ? 'link' : '' %>" <% if (m.href) { %>href="<%= m.href %>"<% } %>>
+      <div class="icon"><%= m.icon %></div>
+      <h3><%= m.name %></h3>
+      <p class="muted"><%= m.summary %></p>
+      <span class="badge <%= m.state %>"><%= m.stateLabel %></span>
+      <% if (m.href) { %><span class="go">Configurer →</span><% } %>
+    </a>
+  <% }) %>
+</div>
+<%- include('partials/guild-foot') %>

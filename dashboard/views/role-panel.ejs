@@ -1,0 +1,248 @@
+<%- include('partials/guild-head', { title: panel.name, guild, active }) %>
+
+<a class="crumb" href="<%= base %>">← Tous les panneaux</a>
+<div class="page-head">
+  <div>
+    <h1>🎭 <%= panel.name %></h1>
+    <p class="muted">Les membres choisissent leurs rôles grâce à ce panneau.</p>
+  </div>
+  <span class="badge <%= panel.message_id ? 'on' : 'off' %>"><%= panel.message_id ? 'Publié' : 'Non publié' %></span>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+
+<div class="cols">
+  <div class="settings">
+
+    <!-- 1. Réglages du panneau -->
+    <form method="post" action="<%= base %>/<%= panel.id %>" id="panel-form" class="panel">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <header>
+        <h2>Panneau</h2>
+        <p>Apparence du message et façon de choisir ses rôles.</p>
+      </header>
+      <div class="fields">
+        <div class="choices">
+          <% Object.entries(styles).forEach(([key, s]) => { %>
+            <label class="choice">
+              <input type="radio" name="style" value="<%= key %>" <%= panel.style === key ? 'checked' : '' %>>
+              <span class="c-icon"><%= s.icon %></span>
+              <strong><%= s.label %></strong>
+              <span class="hint"><%= s.hint %></span>
+            </label>
+          <% }) %>
+        </div>
+        <p class="hint" id="style-hint-reactions" hidden>
+          En mode réactions, chaque rôle doit avoir un emoji. Aiby a besoin de « Ajouter des réactions »,
+          et de « Gérer les messages » pour retirer l'ancienne réaction en mode choix unique.
+        </p>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Titre</span>
+            <input type="text" name="title" maxlength="100" value="<%= panel.title %>" required>
+          </label>
+          <label class="field">
+            <span class="lbl">Mode</span>
+            <select name="mode">
+              <option value="multiple" <%= panel.mode === 'multiple' ? 'selected' : '' %>>Plusieurs rôles possibles</option>
+              <option value="unique" <%= panel.mode === 'unique' ? 'selected' : '' %>>Un seul rôle à la fois</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="lbl">Description</span>
+          <textarea name="description" rows="6" maxlength="2000"><%= panel.description %></textarea>
+          <span class="hint">La mise en forme Discord fonctionne (<code>**gras**</code>, listes, emojis…). Les retours à la ligne sont conservés.</span>
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Couleur de la barre</span>
+            <span class="swatch"><input type="color" name="color" value="<%= color %>"></span>
+          </label>
+          <label class="field">
+            <span class="lbl">Texte du menu déroulant</span>
+            <input type="text" name="placeholder" maxlength="100" value="<%= panel.placeholder || '' %>" placeholder="Choisis tes rôles…">
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="lbl">Image (lien https, optionnel)</span>
+          <input type="text" name="image" maxlength="500" value="<%= panel.image_url || '' %>" placeholder="https://…">
+        </label>
+
+        <div class="actions">
+          <button class="btn primary" type="submit">Enregistrer</button>
+        </div>
+      </div>
+    </form>
+
+    <!-- 2. Rôles -->
+    <section class="panel">
+      <header>
+        <h2>Rôles du panneau (<%= items.length %> / <%= styles[panel.style].max %>)</h2>
+        <p>Le texte et la description s'affichent dans le menu ; les boutons utilisent le texte et l'emoji.</p>
+      </header>
+
+      <% if (!items.length) { %>
+        <p class="muted">Aucun rôle pour le moment. Ajoute-en un ci-dessous.</p>
+      <% } else { %>
+        <ul class="items">
+          <% items.forEach(it => { %>
+            <li class="item">
+              <div class="item-top">
+                <strong>@<%= it.roleName %></strong>
+                <span class="spacer"></span>
+                <form method="post" action="<%= base %>/<%= panel.id %>/items/<%= it.role_id %>/move" class="inline">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <input type="hidden" name="dir" value="up">
+                  <button class="icon-btn" type="submit" title="Monter">↑</button>
+                </form>
+                <form method="post" action="<%= base %>/<%= panel.id %>/items/<%= it.role_id %>/move" class="inline">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <input type="hidden" name="dir" value="down">
+                  <button class="icon-btn" type="submit" title="Descendre">↓</button>
+                </form>
+                <form method="post" action="<%= base %>/<%= panel.id %>/items/<%= it.role_id %>/delete" class="inline"
+                      data-confirm="Retirer ce rôle du panneau ?">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <button class="icon-btn danger" type="submit" title="Retirer">✕</button>
+                </form>
+              </div>
+              <% if (it.problem) { %><p class="tiny warn-text">⚠️ <%= it.problem %></p><% } %>
+              <% if (panel.style === 'reactions' && !it.emoji) { %><p class="tiny warn-text">⚠️ Emoji requis en mode réactions.</p><% } %>
+              <form method="post" action="<%= base %>/<%= panel.id %>/items/<%= it.role_id %>/update" class="item-form">
+                <input type="hidden" name="_csrf" value="<%= csrf %>">
+                <input type="text" name="emoji" maxlength="64" placeholder="Emoji" value="<%= it.emoji || '' %>">
+                <input type="text" name="label" maxlength="100" placeholder="Texte" value="<%= it.label %>">
+                <input type="text" name="description" maxlength="100" placeholder="Description (menu)" value="<%= it.description || '' %>">
+                <button class="btn ghost" type="submit">OK</button>
+              </form>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+
+      <hr class="sep">
+      <h3>Ajouter des rôles</h3>
+      <% if (!available.length) { %>
+        <p class="muted tiny">Aucun rôle disponible : tous les rôles utilisables sont déjà dans le panneau. Les rôles au-dessus d'Aiby, ceux avec des permissions sensibles et ceux qui sont supérieurs au tien ne sont pas proposés.</p>
+      <% } else { %>
+        <form method="post" action="<%= base %>/<%= panel.id %>/items" class="fields">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <div class="picker-tools">
+            <input type="text" id="role-filter" placeholder="Rechercher un rôle…" autocomplete="off">
+            <button class="btn ghost" type="button" id="pick-all">Tout sélectionner</button>
+            <button class="btn ghost" type="button" id="pick-none">Tout désélectionner</button>
+          </div>
+          <div class="picker" id="picker">
+            <% available.forEach(r => { %>
+              <label class="pick" data-name="<%= r.name.toLowerCase() %>">
+                <input type="checkbox" name="roleIds" value="<%= r.id %>">
+                <span>@<%= r.name %></span>
+              </label>
+            <% }) %>
+          </div>
+          <p class="hint"><span id="pick-count">0</span> rôle(s) sélectionné(s). Le texte, l'emoji et la description se règlent ensuite dans la liste ci-dessus.</p>
+          <div class="actions"><button class="btn primary" type="submit">Ajouter la sélection</button></div>
+        </form>
+      <% } %>
+
+        <!-- Tous les rôles -->
+    <section class="panel">
+      <header>
+        <h2>Entrée « Tous les rôles »</h2>
+        <p>Ajoute une entrée spéciale qui donne tous les rôles du panneau en un seul clic, et les retire tous si le membre les possède déjà.</p>
+      </header>
+      <% if (panel.mode === 'unique') { %>
+        <p class="hint">Indisponible en mode « Un seul rôle à la fois ».</p>
+      <% } %>
+      <form method="post" action="<%= base %>/<%= panel.id %>/all" class="fields">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <label class="toggle">
+          <input type="checkbox" name="allEnabled" <%= panel.all_enabled ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Activer l'entrée « Tous les rôles »</span>
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Texte affiché</span>
+            <input type="text" name="allLabel" maxlength="80" value="<%= panel.all_label || '' %>" placeholder="Tous les rôles">
+          </label>
+          <label class="field">
+            <span class="lbl">Emoji (obligatoire en mode réactions)</span>
+            <input type="text" name="allEmoji" maxlength="64" value="<%= panel.all_emoji || '' %>" placeholder="✨">
+          </label>
+        </div>
+        <div class="actions"><button class="btn primary" type="submit">Enregistrer</button></div>
+      </form>
+    </section>
+
+    <!-- 3. Publication -->
+    <section class="panel">
+      <header>
+        <h2>Publication</h2>
+        <p>Envoie le panneau dans un salon. S'il est déjà publié dans le même salon, le message est mis à jour sur place.</p>
+      </header>
+      <form method="post" action="<%= base %>/<%= panel.id %>/publish" class="fields">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <label class="field">
+          <span class="lbl">Salon</span>
+          <select name="channelId" required>
+            <option value="">— Choisir un salon —</option>
+            <% channels.forEach(c => { %>
+              <option value="<%= c.id %>" <%= c.id === panel.channel_id ? 'selected' : '' %>>#<%= c.name %></option>
+            <% }) %>
+          </select>
+        </label>
+        <div class="actions">
+          <button class="btn primary" type="submit"><%= panel.message_id ? 'Mettre à jour le panneau' : 'Publier le panneau' %></button>
+          <% if (messageUrl) { %>
+            <a class="btn ghost" href="<%= messageUrl %>" target="_blank" rel="noopener noreferrer">Voir sur Discord</a>
+          <% } %>
+        </div>
+      </form>
+    </section>
+
+    <!-- 4. Zone dangereuse -->
+    <section class="panel">
+      <header>
+        <h2>Supprimer le panneau</h2>
+        <p>Le panneau et son message sur Discord seront supprimés. Les rôles déjà attribués aux membres sont conservés.</p>
+      </header>
+      <form method="post" action="<%= base %>/<%= panel.id %>/delete" data-confirm="Supprimer définitivement ce panneau ?">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn danger" type="submit">Supprimer le panneau</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- Aperçu -->
+  <aside class="preview-col">
+    <div class="panel">
+      <header>
+        <h2>Aperçu en direct</h2>
+        <p>Approximation du rendu sur Discord (la mise en forme n'est pas interprétée).</p>
+      </header>
+      <div class="discord-msg" id="pv" data-items="<%= JSON.stringify(previewItems) %>">
+        <div class="who">Aiby <span class="tag">APP</span></div>
+        <div class="embed" id="pv-embed" style="border-left-color: <%= color %>">
+          <div class="embed-title" id="pv-title"></div>
+          <div class="embed-desc" id="pv-desc"></div>
+          <div class="embed-list" id="pv-list" hidden></div>
+          <% if (panel.image_url) { %><p class="tiny muted">🖼️ Une image est définie (affichée sur Discord).</p><% } %>
+        </div>
+        <div class="pv-select" id="pv-select" hidden><span id="pv-select-text"></span><span>▾</span></div>
+        <div class="chips" id="pv-buttons" hidden></div>
+        <div class="chips" id="pv-reactions" hidden></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/roles.js" defer></script>
+<%- include('partials/guild-foot') %>

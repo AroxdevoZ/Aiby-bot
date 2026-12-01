@@ -1,0 +1,751 @@
+const path = require('node:path');
+const crypto = require('node:crypto');
+const express = require('express');
+const session = require('express-session');
+const SqliteStore = require('better-sqlite3-session-store')(session);
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const { PermissionFlagsBits, ChannelType } = require('discord.js');
+
+const { db } = require('../database');
+const { getModuleConfig, setModuleConfig } = require('../database');
+const welcome = require('../modules/welcome');
+const goodbye = require('../modules/goodbye');
+const {
+  createWelcomeCard, normalizeCard, listFonts, cardDefaultsFor,
+  saveBackground, deleteBackground, hasCustomBackground,
+} = require('../utils/welcomeCard');
+const rr = require('../modules/reactionRoles');
+const authRouter = require('./auth');
+
+// ---------- Accès à un serveur : vérifié EN DIRECT à chaque requête ----------
+async function userCanManage(guild, userId) {
+  const member = await guild.members.fetch(userId).catch(() => null);
+  if (!member) return null;
+  const ok = guild.ownerId === member.id || member.permissions.has(PermissionFlagsBits.ManageGuild);
+  return ok ? member : null;
+}
+
+function requireLogin(req, res, next) {
+  if (!req.session.user) return res.redirect('/');
+  next();
+}
+
+async function requireGuildAdmin(req, res, next) {
+  try {
+    const { guildId } = req.params;
+    const guild = /^\d{17,20}$/.test(guildId) ? req.app.locals.client.guilds.cache.get(guildId) : null;
+    if (!guild) return res.status(404).render('error', { message: 'Serveur introuvable.' });
+
+    const member = await userCanManage(guild, req.session.user.id);
+    if (!member) {
+      return res.status(403).render('error', { message: "Tu n'as pas la permission de gérer ce serveur." });
+    }
+    req.guild = guild;
+    req.member = member;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+function safeEqual(a, b) {
+  const A = Buffer.from(String(a ?? ''));
+  const B = Buffer.from(String(b ?? ''));
+  return A.length === B.length && crypto.timingSafeEqual(A, B);
+}
+
+function guildView(guild) {
+  return { id: guild.id, name: guild.name, icon: guild.iconURL({ size: 128 }), memberCount: guild.memberCount };
+}
+
+function textChannels(guild) {
+  return [...guild.channels.cache.values()]
+    .filter((c) => c.type === ChannelType.GuildText)
+    .sort((a, b) => a.rawPosition - b.rawPosition)
+    .map((c) => ({ id: c.id, name: c.name }));
+}
+
+// Limite stricte pour les actions coûteuses (aperçu, test, enregistrement)
+const strictLimiter = rateLimit({ windowMs: 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+const previewLimiter = rateLimit({ windowMs: 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false });
+
+// Transforme le formulaire en réglages de carte (tout est revalidé par normalizeCard)
+function cardFromBody(body, kind) {
+  return normalizeCard(
+    {
+      title: body.cardTitle,
+      name: body.cardName,
+      footer: body.cardFooter,
+      font: body.cardFont,
+      colors: {
+        title: body.colorTitle,
+        name: body.colorName,
+        footer: body.colorFooter,
+        ring: body.colorRing,
+      },
+      overlay: body.overlay,
+    },
+    kind
+  );
+}
+
+// Les deux pages partagent le même moteur mais ont des réglages séparés
+const CARD_PAGES = [
+  {
+    kind: 'welcome',
+    slug: 'welcome',
+    mod: welcome,
+    send: (member) => welcome.sendWelcome(member, { ignoreEnabled: true }),
+    view: {
+      title: 'Bienvenue',
+      icon: '👋',
+      heading: 'Message de bienvenue',
+      subtitle: 'Envoyé automatiquement quand un membre rejoint le serveur.',
+      activateLabel: 'le message de bienvenue',
+      audience: 'Ce que verront les nouveaux membres.',
+      mention: true,
+    },
+  },
+  {
+    kind: 'goodbye',
+    slug: 'goodbye',
+    mod: goodbye,
+    send: (member) => goodbye.sendGoodbye(member, { ignoreEnabled: true }),
+    view: {
+      title: 'Au revoir',
+      icon: '🚪',
+      heading: "Message d'au revoir",
+      subtitle: 'Envoyé automatiquement quand un membre quitte le serveur.',
+      activateLabel: "le message d'au revoir",
+      audience: 'Ce qui sera affiché quand un membre part.',
+      mention: false,
+    },
+  },
+];
+
+// ---------- Démarrage ----------
+function startDashboard(client) {
+  if (!process.env.CLIENT_SECRET || !process.env.SESSION_SECRET) {
+    console.error('⚠️ Dashboard non démarré : CLIENT_SECRET ou SESSION_SECRET manquant dans le .env');
+    return;
+  }
+
+  const app = express();
+  const isProd = process.env.NODE_ENV === 'production';
+  const port = Number(process.env.DASHBOARD_PORT) || 3000;
+  app.locals.client = client;
+
+  app.disable('x-powered-by');
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, 'views'));
+  if (isProd) app.set('trust proxy', 1);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://cdn.discordapp.com'],
+          upgradeInsecureRequests: isProd ? [] : null,
+        },
+      },
+    })
+  );
+
+  app.use('/static', express.static(path.join(__dirname, 'public')));
+  app.use(express.urlencoded({ extended: false, limit: '20kb' }));
+  app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false }));
+
+  app.use(
+    session({
+      store: new SqliteStore({ client: db, expired: { clear: true, intervalMs: 15 * 60 * 1000 } }),
+      name: 'bdo.sid',
+      secret: process.env.SESSION_SECRET,
+      resave: false,
+      saveUninitialized: false,
+      cookie: { httpOnly: true, sameSite: 'lax', secure: isProd, maxAge: 7 * 24 * 60 * 60 * 1000 },
+    })
+  );
+
+  // Jeton CSRF : exigé sur tout ce qui n'est pas une simple lecture
+  app.use((req, res, next) => {
+    if (!req.session.csrf) req.session.csrf = crypto.randomBytes(32).toString('hex');
+    res.locals.csrf = req.session.csrf;
+    res.locals.user = req.session.user || null;
+    res.locals.flash = req.session.flash || null;
+    delete req.session.flash;
+
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    const token = req.body?._csrf || req.get('x-csrf-token');
+    if (!safeEqual(token, req.session.csrf)) {
+      return res.status(403).render('error', { message: 'Session expirée. Recharge la page et réessaie.' });
+    }
+    next();
+  });
+
+  // ---------- Routes ----------
+  app.get('/', (req, res) => {
+    if (req.session.user) return res.redirect('/servers');
+    res.render('login');
+  });
+
+  app.use('/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }), authRouter);
+
+  app.post('/logout', (req, res) => {
+    req.session.destroy(() => {
+      res.clearCookie('bdo.sid');
+      res.redirect('/');
+    });
+  });
+
+  // Liste des serveurs que l'utilisateur peut gérer (et où le bot est présent)
+  app.get('/servers', requireLogin, async (req, res, next) => {
+    try {
+      const guilds = [];
+      for (const guild of client.guilds.cache.values()) {
+        if (await userCanManage(guild, req.session.user.id)) guilds.push(guildView(guild));
+      }
+      if (guilds.length === 1) return res.redirect(`/guild/${guilds[0].id}`);
+      res.render('servers', { guilds });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Vue d'ensemble d'un serveur
+  app.get('/guild/:guildId', requireLogin, requireGuildAdmin, (req, res) => {
+    const guild = req.guild;
+
+    const w = getModuleConfig(guild.id, welcome.MODULE, welcome.DEFAULTS);
+    const wChannel = w.channelId ? guild.channels.cache.get(w.channelId) : null;
+    const gb = getModuleConfig(guild.id, goodbye.MODULE, goodbye.DEFAULTS);
+    const gbChannel = gb.channelId ? guild.channels.cache.get(gb.channelId) : null;
+    const panels = rr.listPanels(guild.id);
+    const published = panels.filter((p) => p.message_id).length;
+
+    const modules = [
+      {
+        icon: '👋',
+        name: 'Bienvenue',
+        href: `/guild/${guild.id}/welcome`,
+        summary: wChannel ? `Salon : #${wChannel.name}` : 'Aucun salon configuré',
+        state: w.enabled ? 'on' : 'off',
+        stateLabel: w.enabled ? 'Activé' : 'Désactivé',
+      },
+            {
+        icon: '🚪',
+        name: 'Au revoir',
+        href: `/guild/${guild.id}/goodbye`,
+        summary: gbChannel ? `Salon : #${gbChannel.name}` : 'Aucun salon configuré',
+        state: gb.enabled ? 'on' : 'off',
+        stateLabel: gb.enabled ? 'Activé' : 'Désactivé',
+      },
+      {
+        icon: '🎭',
+        name: 'Recation Rôles',
+        href: `/guild/${guild.id}/roles`,
+        summary: `${panels.length} panneau(x), ${published} publié(s)`,
+        state: published > 0 ? 'on' : 'off',
+        stateLabel: published > 0 ? 'Actif' : 'Aucun panneau publié',
+      },
+      {
+        icon: '🔎',
+        name: 'Recherche anime / manga',
+        summary: 'Recherche sur bureau-des-otakus.fr',
+        state: 'soon',
+        stateLabel: 'Bientôt',
+      },
+    ];
+
+    res.render('guild', { guild: guildView(guild), active: 'overview', modules });
+  });
+
+  // ---------- Pages Bienvenue et Au revoir ----------
+  const bgUpload = express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '5mb' });
+
+  for (const pg of CARD_PAGES) {
+    const route = `/guild/:guildId/${pg.slug}`;
+    const { MODULE, DEFAULTS } = pg.mod;
+
+    // Page de configuration
+    app.get(route, requireLogin, requireGuildAdmin, (req, res) => {
+      const guild = req.guild;
+      const cfg = getModuleConfig(guild.id, MODULE, DEFAULTS);
+      res.render('card-module', {
+        guild: guildView(guild),
+        active: pg.slug,
+        pg: pg.view,
+        base: `/guild/${guild.id}/${pg.slug}`,
+        cfg,
+        card: normalizeCard(cfg.card, pg.kind),
+        fonts: listFonts(),
+        cardDefaults: cardDefaultsFor(pg.kind),
+        hasBg: hasCustomBackground(guild.id, pg.kind),
+        channels: textChannels(guild),
+        me: { display: req.member.displayName, username: req.member.user.username },
+      });
+    });
+
+    // Enregistrement
+    app.post(route, requireLogin, strictLimiter, requireGuildAdmin, (req, res) => {
+      const guild = req.guild;
+      const back = `/guild/${guild.id}/${pg.slug}`;
+      const fail = (text) => {
+        req.session.flash = { type: 'error', text };
+        return res.redirect(back);
+      };
+
+      const enabled = req.body.enabled === 'on';
+      const channelId = typeof req.body.channelId === 'string' ? req.body.channelId : '';
+      const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
+
+      // On ne fait jamais confiance au formulaire : tout est revérifié ici
+      let channel = null;
+      if (channelId) {
+        channel = /^\d{17,20}$/.test(channelId) ? guild.channels.cache.get(channelId) : null;
+        if (!channel || channel.type !== ChannelType.GuildText) return fail('Salon invalide.');
+      }
+      if (!message || message.length > 500) return fail('Le message doit faire entre 1 et 500 caractères.');
+      if (enabled && !channel) return fail("Choisis un salon avant d'activer.");
+
+      const current = getModuleConfig(guild.id, MODULE, DEFAULTS);
+      setModuleConfig(guild.id, MODULE, {
+        ...current,
+        enabled,
+        channelId: channel ? channel.id : null,
+        message,
+        card: cardFromBody(req.body, pg.kind),
+      });
+
+      let warning = null;
+      if (channel) {
+        const perms = channel.permissionsFor(guild.members.me);
+        const needed = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles];
+        if (!perms || !perms.has(needed)) {
+          warning = "Enregistré, mais Aiby n'a pas les permissions nécessaires dans ce salon (voir le salon, envoyer des messages, joindre des fichiers).";
+        }
+      }
+      req.session.flash = warning
+        ? { type: 'warning', text: warning }
+        : { type: 'success', text: 'Modifications enregistrées ✅' };
+      res.redirect(back);
+    });
+
+    // Message de test
+    app.post(`${route}/test`, requireLogin, strictLimiter, requireGuildAdmin, async (req, res, next) => {
+      try {
+        const result = await pg.send(req.member);
+        req.session.flash = result.ok
+          ? { type: 'success', text: 'Message de test envoyé dans le salon configuré ✅' }
+          : { type: 'error', text: result.reason };
+        res.redirect(`/guild/${req.guild.id}/${pg.slug}`);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    // Aperçu en direct (rien n'est enregistré)
+    app.post(`${route}/preview.png`, requireLogin, previewLimiter, requireGuildAdmin, async (req, res) => {
+      try {
+        const buffer = await createWelcomeCard({
+          kind: pg.kind,
+          guildId: req.guild.id,
+          username: req.member.user.username,
+          displayName: req.member.displayName,
+          serverName: req.guild.name,
+          avatarUrl: req.member.displayAvatarURL({ extension: 'png', size: 256 }),
+          memberCount: req.guild.memberCount,
+          card: cardFromBody(req.body, pg.kind),
+        });
+        res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+        res.send(buffer);
+      } catch (err) {
+        console.error('[dashboard preview]', err);
+        res.status(500).end();
+      }
+    });
+
+    // Image de fond (propre à cette page)
+    app.post(`${route}/background`, requireLogin, strictLimiter, requireGuildAdmin, bgUpload, async (req, res) => {
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        return res.status(400).json({ error: 'Image manquante ou format non supporté (PNG, JPG ou WebP).' });
+      }
+      try {
+        await saveBackground(req.guild.id, req.body, pg.kind);
+        res.json({ ok: true });
+      } catch (err) {
+        console.error('[dashboard background]', err.message);
+        res.status(400).json({ error: 'Image illisible ou dimensions invalides.' });
+      }
+    });
+
+    app.post(`${route}/background/delete`, requireLogin, strictLimiter, requireGuildAdmin, (req, res) => {
+      deleteBackground(req.guild.id, pg.kind);
+      res.json({ ok: true });
+    });
+  }
+
+  // ---------- Page Rôles ----------
+  const writeLimiter = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false });
+  const PANEL_NAME_RE = /^[\p{L}\p{N} _-]{1,32}$/u;
+  const HEX_RE = /^#?[0-9a-f]{6}$/i;
+  const SNOWFLAKE = /^\d{17,20}$/;
+  const rolesUrl = (guildId, panelId) => `/guild/${guildId}/roles${panelId ? `/${panelId}` : ''}`;
+  const setFlash = (req, type, text) => { req.session.flash = { type, text }; };
+  const str = (v) => (typeof v === 'string' ? v.trim() : '');
+  const shortEmoji = (e) => (e ? e.replace(/^<a?:(\w+):\d+>$/, ':$1:') : '');
+
+  // Le panneau doit exister ET appartenir à ce serveur
+  function loadPanel(req, res, next) {
+    const id = req.params.panelId;
+    const panel = /^\d{1,9}$/.test(id) ? rr.getPanelById(Number(id)) : null;
+    if (!panel || panel.guild_id !== req.guild.id) {
+      return res.status(404).render('error', { message: 'Panneau introuvable.' });
+    }
+    req.panel = panel;
+    next();
+  }
+
+  // Liste des panneaux
+  app.get('/guild/:guildId/roles', requireLogin, requireGuildAdmin, (req, res) => {
+    const guild = req.guild;
+    const panels = rr.listPanels(guild.id).map((p) => {
+      const ch = p.channel_id ? guild.channels.cache.get(p.channel_id) : null;
+      return {
+        id: p.id,
+        name: p.name,
+        title: p.title,
+        style: rr.STYLES[p.style] || { label: p.style, icon: '❔' },
+        mode: p.mode === 'unique' ? 'Choix unique' : 'Choix multiple',
+        count: rr.getItems(p.id).length,
+        published: Boolean(p.message_id),
+        channelName: ch ? ch.name : null,
+      };
+    });
+    res.render('roles', {
+      guild: guildView(guild),
+      active: 'roles',
+      base: rolesUrl(guild.id),
+      panels,
+      styles: rr.STYLES,
+      max: rr.MAX_PANELS,
+    });
+  });
+
+  // Création d'un panneau
+  app.post('/guild/:guildId/roles/new', requireLogin, writeLimiter, requireGuildAdmin, (req, res) => {
+    const guild = req.guild;
+    const back = rolesUrl(guild.id);
+    const fail = (text) => { setFlash(req, 'error', text); return res.redirect(back); };
+
+    const name = str(req.body.name);
+    const title = str(req.body.title);
+    const style = str(req.body.style);
+    const mode = str(req.body.mode);
+
+    if (!PANEL_NAME_RE.test(name)) return fail('Nom invalide : lettres, chiffres, espaces, - et _ (32 max).');
+    if (!title || title.length > 100) return fail('Le titre doit faire entre 1 et 100 caractères.');
+    if (!rr.STYLES[style]) return fail('Style invalide.');
+    if (!['multiple', 'unique'].includes(mode)) return fail('Mode invalide.');
+    if (rr.listPanels(guild.id).length >= rr.MAX_PANELS) return fail(`Limite de ${rr.MAX_PANELS} panneaux atteinte.`);
+    if (rr.getPanel(guild.id, name)) return fail('Un panneau porte déjà ce nom.');
+
+    rr.createPanel({ guildId: guild.id, name, title, description: '', mode });
+    const panel = rr.getPanel(guild.id, name);
+    rr.updatePanel(panel.id, { style });
+    setFlash(req, 'success', 'Panneau créé ✅ Ajoute maintenant des rôles.');
+    res.redirect(rolesUrl(guild.id, panel.id));
+  });
+
+  // Page d'un panneau
+  app.get('/guild/:guildId/roles/:panelId', requireLogin, requireGuildAdmin, loadPanel, (req, res) => {
+    const { guild, panel } = req;
+
+    const items = rr.getItems(panel.id).map((it) => {
+      const role = guild.roles.cache.get(it.role_id);
+      return {
+        ...it,
+        roleName: role ? role.name : 'Rôle supprimé',
+        problem: role ? rr.checkRoleAssignable(guild, role) : 'Ce rôle a été supprimé du serveur.',
+      };
+    });
+
+    const used = new Set(items.map((i) => i.role_id));
+    const available = [...guild.roles.cache.values()]
+      .filter((r) => !used.has(r.id) && !rr.checkRoleAssignable(guild, r, req.member))
+      .sort((a, b) => b.position - a.position)
+      .map((r) => ({ id: r.id, name: r.name }));
+
+    res.render('role-panel', {
+      guild: guildView(guild),
+      active: 'roles',
+      base: rolesUrl(guild.id),
+      panel,
+      color: panel.color || '#5b2a86',
+      items,
+      previewItems: rr.getEntries(panel).map((i) => ({ label: i.label, emoji: i.emoji || '' })),
+      available,
+      styles: rr.STYLES,
+      channels: textChannels(guild),
+      messageUrl:
+        panel.message_id && panel.channel_id
+          ? `https://discord.com/channels/${guild.id}/${panel.channel_id}/${panel.message_id}`
+          : null,
+    });
+  });
+
+  // Enregistrement des réglages du panneau
+  app.post('/guild/:guildId/roles/:panelId', requireLogin, writeLimiter, requireGuildAdmin, loadPanel, async (req, res, next) => {
+    try {
+      const { guild, panel } = req;
+      const back = rolesUrl(guild.id, panel.id);
+      const fail = (text) => { setFlash(req, 'error', text); return res.redirect(back); };
+
+      const title = str(req.body.title);
+      const description = str(req.body.description);
+      const style = str(req.body.style);
+      const mode = str(req.body.mode);
+      const color = str(req.body.color);
+      const placeholder = str(req.body.placeholder);
+      const image = str(req.body.image);
+
+      if (!title || title.length > 100) return fail('Le titre doit faire entre 1 et 100 caractères.');
+      if (description.length > 2000) return fail('La description est limitée à 2000 caractères.');
+      if (!rr.STYLES[style]) return fail('Style invalide.');
+      if (!['multiple', 'unique'].includes(mode)) return fail('Mode invalide.');
+      if (color && !HEX_RE.test(color)) return fail('Couleur invalide.');
+      if (placeholder.length > 100) return fail('Le texte du menu est limité à 100 caractères.');
+
+      let imageUrl = null;
+      if (image) {
+        try {
+          const u = new URL(image);
+          if (u.protocol !== 'https:' || image.length > 500) throw new Error();
+          imageUrl = image;
+        } catch {
+          return fail('Image invalide : il faut un lien https://…');
+        }
+      }
+
+      const items = rr.getItems(panel.id);
+      const allOn = Boolean(panel.all_enabled);
+      if (allOn && mode === 'unique') {
+        return fail('« Tous les rôles » n’est pas compatible avec le mode « Un seul rôle à la fois » : désactive-le d’abord.');
+      }
+      const total = items.length + (allOn ? 1 : 0);
+      if (total > rr.STYLES[style].max) {
+        return fail(`Le style « ${rr.STYLES[style].label} » accepte ${rr.STYLES[style].max} entrées maximum (il y en a ${total}).`);
+      }
+      if (style === 'reactions' && (items.some((i) => !i.emoji) || (allOn && !panel.all_emoji))) {
+        return fail('Mode réactions : chaque rôle (et « Tous les rôles ») doit avoir un emoji. Complète-les d’abord.');
+      }
+
+      rr.updatePanel(panel.id, {
+        title,
+        description,
+        style,
+        mode,
+        color: color ? '#' + color.replace('#', '').toLowerCase() : null,
+        placeholder: placeholder || null,
+        image_url: imageUrl,
+      });
+
+      if (panel.message_id) {
+        const result = await rr.publishPanel(guild, rr.getPanelById(panel.id));
+        setFlash(
+          req,
+          result.ok && !result.warning ? 'success' : 'warning',
+          result.ok
+            ? result.warning || 'Enregistré et mis à jour sur Discord ✅'
+            : `Enregistré, mais la mise à jour sur Discord a échoué : ${result.reason}`
+        );
+      } else {
+        setFlash(req, 'success', 'Modifications enregistrées ✅');
+      }
+      res.redirect(back);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+   // Ajouter plusieurs rôles d'un coup
+  app.post('/guild/:guildId/roles/:panelId/items', requireLogin, writeLimiter, requireGuildAdmin, loadPanel, async (req, res, next) => {
+    try {
+      const { guild, panel } = req;
+      const back = rolesUrl(guild.id, panel.id);
+
+      const raw = req.body.roleIds;
+      const ids = [...new Set((Array.isArray(raw) ? raw : [raw]).filter((v) => typeof v === 'string' && SNOWFLAKE.test(v)))];
+      if (!ids.length) {
+        setFlash(req, 'error', 'Sélectionne au moins un rôle.');
+        return res.redirect(back);
+      }
+
+      const existing = new Set(rr.getItems(panel.id).map((i) => i.role_id));
+      let room = rr.STYLES[panel.style].max - rr.getEntries(panel).length;
+      const added = [];
+      const skipped = [];
+
+      for (const id of ids) {
+        const role = guild.roles.cache.get(id);
+        if (!role || existing.has(id)) continue;
+        // Chaque rôle est revérifié ici : on ne fait jamais confiance au formulaire
+        if (rr.checkRoleAssignable(guild, role, req.member) || room <= 0) {
+          skipped.push(role.name);
+          continue;
+        }
+        rr.addItem(panel.id, { roleId: role.id, label: role.name.slice(0, 100), emoji: null, description: null });
+        added.push(role.name);
+        room -= 1;
+      }
+
+      if (added.length) await rr.refreshPublished(guild, panel.id);
+
+      if (!added.length) setFlash(req, 'error', 'Aucun rôle ajouté (non autorisés ou limite atteinte).');
+      else if (skipped.length) setFlash(req, 'warning', `${added.length} rôle(s) ajouté(s). Ignorés : ${skipped.join(', ')} (non autorisés ou limite atteinte).`);
+      else setFlash(req, 'success', `${added.length} rôle(s) ajouté(s) ✅`);
+      res.redirect(back);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Entrée spéciale « Tous les rôles »
+  app.post('/guild/:guildId/roles/:panelId/all', requireLogin, writeLimiter, requireGuildAdmin, loadPanel, async (req, res, next) => {
+    try {
+      const { guild, panel } = req;
+      const back = rolesUrl(guild.id, panel.id);
+      const fail = (text) => { setFlash(req, 'error', text); return res.redirect(back); };
+
+      const enabled = req.body.allEnabled === 'on';
+      const label = str(req.body.allLabel).slice(0, 80) || null;
+      const emoji = str(req.body.allEmoji) || null;
+      const items = rr.getItems(panel.id);
+
+      if (emoji && !rr.isValidEmoji(emoji)) return fail('Emoji invalide : un emoji classique ou un emoji personnalisé <:nom:id>.');
+      if (enabled) {
+        if (panel.mode === 'unique') return fail('Indisponible en mode « Un seul rôle à la fois ».');
+        if (items.length < 2) return fail('Ajoute au moins 2 rôles au panneau avant d’activer « Tous les rôles ».');
+        if (items.length + 1 > rr.STYLES[panel.style].max) return fail('La limite du style est atteinte : il n’y a plus de place pour cette entrée.');
+        if (panel.style === 'reactions' && !emoji) return fail('En mode réactions, l’emoji est obligatoire.');
+        if (emoji && items.some((i) => i.emoji === emoji)) return fail('Cet emoji est déjà utilisé par un rôle du panneau.');
+      }
+
+      rr.updatePanel(panel.id, { all_enabled: enabled ? 1 : 0, all_label: label, all_emoji: emoji });
+      await rr.refreshPublished(guild, panel.id);
+      setFlash(req, 'success', enabled ? 'Entrée « Tous les rôles » activée ✅' : 'Entrée « Tous les rôles » désactivée ✅');
+      res.redirect(back);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Modifier le texte / l'emoji / la description d'un rôle
+  app.post('/guild/:guildId/roles/:panelId/items/:roleId/update', requireLogin, writeLimiter, requireGuildAdmin, loadPanel, async (req, res, next) => {
+    try {
+      const { guild, panel } = req;
+      const back = rolesUrl(guild.id, panel.id);
+      const fail = (text) => { setFlash(req, 'error', text); return res.redirect(back); };
+
+      const roleId = req.params.roleId;
+      const item = SNOWFLAKE.test(roleId) ? rr.getItems(panel.id).find((i) => i.role_id === roleId) : null;
+      if (!item) return fail('Rôle introuvable dans ce panneau.');
+
+      const role = guild.roles.cache.get(roleId);
+      const label = str(req.body.label).slice(0, 100) || (role ? role.name.slice(0, 100) : item.label);
+      const emoji = str(req.body.emoji) || null;
+      const description = str(req.body.description).slice(0, 100) || null;
+      if (emoji && !rr.isValidEmoji(emoji)) return fail('Emoji invalide : un emoji classique ou un emoji personnalisé <:nom:id>.');
+      if (panel.style === 'reactions' && !emoji) return fail('En mode réactions, l’emoji est obligatoire.');
+
+      rr.updateItem(panel.id, roleId, { label, emoji, description });
+      await rr.refreshPublished(guild, panel.id);
+      setFlash(req, 'success', 'Rôle mis à jour ✅');
+      res.redirect(back);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Déplacer un rôle
+  app.post('/guild/:guildId/roles/:panelId/items/:roleId/move', requireLogin, writeLimiter, requireGuildAdmin, loadPanel, async (req, res, next) => {
+    try {
+      const { guild, panel } = req;
+      const dir = req.body.dir === 'up' ? 'up' : req.body.dir === 'down' ? 'down' : null;
+      if (dir && SNOWFLAKE.test(req.params.roleId)) {
+        if (rr.moveItem(panel.id, req.params.roleId, dir)) await rr.refreshPublished(guild, panel.id);
+      }
+      res.redirect(rolesUrl(guild.id, panel.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Retirer un rôle
+  app.post('/guild/:guildId/roles/:panelId/items/:roleId/delete', requireLogin, writeLimiter, requireGuildAdmin, loadPanel, async (req, res, next) => {
+    try {
+      const { guild, panel } = req;
+      if (SNOWFLAKE.test(req.params.roleId)) {
+        const result = rr.removeItem(panel.id, req.params.roleId);
+        if (result.changes) {
+          await rr.refreshPublished(guild, panel.id);
+          setFlash(req, 'success', 'Rôle retiré du panneau ✅');
+        }
+      }
+      res.redirect(rolesUrl(guild.id, panel.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Publier / mettre à jour
+  app.post('/guild/:guildId/roles/:panelId/publish', requireLogin, writeLimiter, requireGuildAdmin, loadPanel, async (req, res, next) => {
+    try {
+      const { guild, panel } = req;
+      const back = rolesUrl(guild.id, panel.id);
+
+      const channelId = str(req.body.channelId);
+      const channel = SNOWFLAKE.test(channelId) ? guild.channels.cache.get(channelId) : null;
+      if (!channel || channel.type !== ChannelType.GuildText) {
+        setFlash(req, 'error', 'Choisis un salon valide.');
+        return res.redirect(back);
+      }
+
+      const result = await rr.publishPanel(guild, panel, channel);
+      if (!result.ok) setFlash(req, 'error', result.reason);
+      else if (result.warning) setFlash(req, 'warning', `Panneau publié, mais : ${result.warning}`);
+      else setFlash(req, 'success', `Panneau ${result.updated ? 'mis à jour' : 'publié'} dans #${channel.name} ✅`);
+      res.redirect(back);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Supprimer le panneau (et son message)
+  app.post('/guild/:guildId/roles/:panelId/delete', requireLogin, writeLimiter, requireGuildAdmin, loadPanel, async (req, res, next) => {
+    try {
+      const { guild, panel } = req;
+      await rr.removePublished(guild, panel);
+      rr.deletePanel(panel.id);
+      setFlash(req, 'success', `Panneau « ${panel.name} » supprimé ✅`);
+      res.redirect(rolesUrl(guild.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // 404 + erreurs
+  app.use((req, res) => res.status(404).render('error', { message: 'Page introuvable.' }));
+  app.use((err, req, res, next) => {
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Image trop lourde (5 Mo max).' });
+    console.error('[dashboard]', err);
+    res.status(500).render('error', { message: 'Une erreur est survenue.' });
+  });
+
+  // En développement : accessible uniquement depuis ton PC
+  app.listen(port, '127.0.0.1', () => {
+    console.log(`🌐 Dashboard : ${process.env.DASHBOARD_URL || `http://localhost:${port}`}`);
+  });
+}
+
+module.exports = { startDashboard };
