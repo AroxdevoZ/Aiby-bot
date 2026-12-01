@@ -46,6 +46,8 @@ async function sendWelcome(member, { ignoreEnabled = false } = {}) {
 
   try {
     const buffer = await createWelcomeCard({
+      kind: 'welcome',
+      guildId: member.guild.id,
       username: member.user.username,
       displayName: member.displayName,
       serverName: member.guild.name,
