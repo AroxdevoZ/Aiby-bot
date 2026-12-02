@@ -74,7 +74,7 @@ function schedule() {
 function onChange(e) {
   if (e.target.id === 'message') return renderText();
   if (e.target.name === 'overlay') overlayVal.textContent = e.target.value;
-  if (e.target.name) schedule(); // le champ fichier n'a pas de nom : il est ignoré ici
+  if (e.target.name && !e.target.name.startsWith('autoRole')) schedule();
 }
 form.addEventListener('input', onChange);
 form.addEventListener('change', onChange);

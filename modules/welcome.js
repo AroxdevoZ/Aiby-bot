@@ -1,12 +1,14 @@
 const { AttachmentBuilder, PermissionFlagsBits } = require('discord.js');
 const { getModuleConfig } = require('../database');
 const { createWelcomeCard } = require('../utils/welcomeCard');
+const { checkRoleAssignable } = require('./reactionRoles');
 
 const MODULE = 'welcome';
 const DEFAULTS = {
   enabled: false,
   channelId: null,
   message: 'Bienvenue {user} sur **{server}** ! 🎉 Tu es le membre n°{count}.',
+  autoRole: { enabled: false, roleIds: [] },
 };
 
 function formatMessage(template, member) {
@@ -64,4 +66,19 @@ async function sendWelcome(member, { ignoreEnabled = false } = {}) {
   return { ok: true };
 }
 
-module.exports = { MODULE, DEFAULTS, sendWelcome };
+// Donne les rôles automatiques (indépendant du message de bienvenue)
+async function giveAutoRoles(member) {
+  const cfg = getModuleConfig(member.guild.id, MODULE, DEFAULTS);
+  const ar = cfg.autoRole;
+  if (!ar?.enabled || !Array.isArray(ar.roleIds) || !ar.roleIds.length) return;
+
+  // Les rôles sont revérifiés à chaque fois (supprimés, devenus trop hauts, etc.)
+  const roles = ar.roleIds
+    .map((id) => member.guild.roles.cache.get(id))
+    .filter((r) => r && !checkRoleAssignable(member.guild, r));
+  if (!roles.length) return;
+
+  await member.roles.add(roles, 'Rôle automatique à l’arrivée');
+}
+
+module.exports = { MODULE, DEFAULTS, sendWelcome, giveAutoRoles };

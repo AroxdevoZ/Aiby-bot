@@ -50,6 +50,37 @@
       </div>
     </section>
 
+        <% if (autoRole) { %>
+    <!-- Rôles automatiques -->
+    <section class="panel">
+      <header>
+        <h2>Rôles automatiques</h2>
+        <p>Donne un ou plusieurs rôles aux nouveaux membres dès leur arrivée, même si le message de bienvenue est désactivé.</p>
+      </header>
+      <div class="fields">
+        <label class="toggle">
+          <input type="checkbox" name="autoRoleEnabled" <%= autoRole.enabled ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Donner un rôle aux nouveaux utilisateurs</span>
+        </label>
+
+        <% if (!autoRole.available.length) { %>
+          <p class="hint">Aucun rôle disponible. Les rôles au-dessus d'Aiby, ceux avec des permissions sensibles et ceux supérieurs au tien ne sont pas proposés.</p>
+        <% } else { %>
+          <div class="picker">
+            <% autoRole.available.forEach(r => { %>
+              <label class="pick">
+                <input type="checkbox" name="autoRoleIds" value="<%= r.id %>" <%= autoRole.selected.has(r.id) ? 'checked' : '' %>>
+                <span>@<%= r.name %></span>
+              </label>
+            <% }) %>
+          </div>
+          <p class="hint">Le rôle d'Aiby doit être placé au-dessus des rôles choisis dans les paramètres du serveur.</p>
+        <% } %>
+      </div>
+    </section>
+    <% } %>
+
     <!-- 2. Textes de la carte -->
     <section class="panel">
       <header>

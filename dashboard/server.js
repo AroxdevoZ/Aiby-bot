@@ -319,6 +319,17 @@ function startDashboard(client) {
         hasBg: hasCustomBackground(guild.id, pg.kind),
         channels: textChannels(guild),
         me: { display: req.member.displayName, username: req.member.user.username },
+        autoRole:
+          pg.kind === 'welcome'
+            ? {
+                enabled: Boolean(cfg.autoRole?.enabled),
+                selected: new Set(cfg.autoRole?.roleIds || []),
+                available: [...guild.roles.cache.values()]
+                  .filter((r) => !rr.checkRoleAssignable(guild, r, req.member))
+                  .sort((a, b) => b.position - a.position)
+                  .map((r) => ({ id: r.id, name: r.name })),
+              }
+            : null,
       });
     });
 
@@ -344,6 +355,22 @@ function startDashboard(client) {
       if (!message || message.length > 500) return fail('Le message doit faire entre 1 et 500 caractères.');
       if (enabled && !channel) return fail("Choisis un salon avant d'activer.");
 
+            // Rôles automatiques (page Bienvenue uniquement)
+      let autoRole;
+      if (pg.kind === 'welcome') {
+        const rawIds = req.body.autoRoleIds;
+        const ids = [...new Set((Array.isArray(rawIds) ? rawIds : [rawIds]).filter((v) => typeof v === 'string' && /^\d{17,20}$/.test(v)))];
+        // On ne fait jamais confiance au formulaire : chaque rôle est revérifié
+        const valid = ids.filter((id) => {
+          const role = guild.roles.cache.get(id);
+          return role && !rr.checkRoleAssignable(guild, role, req.member);
+        });
+        const autoEnabled = req.body.autoRoleEnabled === 'on';
+        if (autoEnabled && !valid.length) return fail('Choisis au moins un rôle à donner aux nouveaux membres.');
+        if (valid.length > 20) return fail('20 rôles maximum.');
+        autoRole = { enabled: autoEnabled, roleIds: valid };
+      }
+
       const current = getModuleConfig(guild.id, MODULE, DEFAULTS);
       setModuleConfig(guild.id, MODULE, {
         ...current,
@@ -351,6 +378,7 @@ function startDashboard(client) {
         channelId: channel ? channel.id : null,
         message,
         card: cardFromBody(req.body, pg.kind),
+        ...(autoRole ? { autoRole } : {}),
       });
 
       let warning = null;
