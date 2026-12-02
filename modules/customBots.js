@@ -79,7 +79,10 @@ async function start(guildId) {
   if (!cfg.enabled || !cfg.tokenEnc) return;
 
   const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessageReactions],
+    intents: [
+      GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessageReactions,
+      GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates,
+    ],
     partials: [Partials.GuildMember, Partials.Message, Partials.Channel, Partials.Reaction, Partials.User],
   });
   client.isCustom = true;

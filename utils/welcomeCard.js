@@ -33,6 +33,12 @@ for (const [key, f] of Object.entries(FONTS)) {
   }
 }
 
+// Nom CSS d'une police (réutilisé par la carte de rang)
+function fontFamily(key) {
+  const f = FONTS[key]?.available ? FONTS[key] : FONTS.system;
+  return { family: f.family === 'sans-serif' ? 'sans-serif' : `"${f.family}"`, bold: Boolean(f.bold) };
+}
+
 const listFonts = () =>
   Object.entries(FONTS).filter(([, f]) => f.available).map(([key, f]) => ({ key, label: f.label }));
 
@@ -227,6 +233,6 @@ async function createWelcomeCard({ kind = 'welcome', guildId, username, displayN
 }
 
 module.exports = {
-  createWelcomeCard, normalizeCard, listFonts, cardDefaultsFor,
+  createWelcomeCard, normalizeCard, listFonts, fontFamily, cardDefaultsFor,
   saveBackground, deleteBackground, hasCustomBackground,
 };

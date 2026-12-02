@@ -18,6 +18,8 @@ const {
 const customBots = require('../modules/customBots');
 const rr = require('../modules/reactionRoles');
 const rss = require('../modules/rss');
+const levels = require('../modules/levels');
+const { createRankCard } = require('../utils/rankCard');
 const authRouter = require('./auth');
 const MANAGE_MASK = 0x28n;          // Administrateur | Gérer le serveur
 const GUILDS_FRESH_MS = 2 * 60 * 60 * 1000;
@@ -253,6 +255,8 @@ function startDashboard(client) {
     const published = panels.filter((p) => p.message_id).length;
     const feeds = rss.listFeeds(guild.id);
     const feedsOn = feeds.filter((f) => f.enabled).length;
+    const lv = levels.loadConfig(guild.id);
+    const lvRanked = levels.countRanked(guild.id);
 
     const modules = [
       {
@@ -286,6 +290,14 @@ function startDashboard(client) {
         summary: `${panels.length} panneau(x), ${published} publié(s)`,
         state: published > 0 ? 'on' : 'off',
         stateLabel: published > 0 ? 'Actif' : 'Aucun panneau publié',
+      },
+      {
+        icon: '📈',
+        name: 'Niveaux',
+        href: `/guild/${guild.id}/levels`,
+        summary: `${lvRanked} membre(s) classé(s), ${lv.rewards.list.length} récompense(s)`,
+        state: lv.enabled ? 'on' : 'off',
+        stateLabel: lv.enabled ? 'Activé' : 'Désactivé',
       },
       {
         icon: '📰',
@@ -1021,6 +1033,181 @@ function startDashboard(client) {
     rss.deleteFeed(req.feed.id);
     setFlash(req, 'success', `Flux « ${req.feed.title || req.feed.url} » supprimé ✅`);
     res.redirect(rssUrl(req.guild.id));
+  });
+
+  // ---------- Niveaux ----------
+  const levelsUrl = (guildId) => `/guild/${guildId}/levels`;
+  const list = (v) => (Array.isArray(v) ? v : v === undefined ? [] : [v]).filter((x) => typeof x === 'string');
+  const XP_CHANNEL_TYPES = [
+    ChannelType.GuildCategory, ChannelType.GuildText, ChannelType.GuildAnnouncement,
+    ChannelType.GuildForum, ChannelType.GuildMedia, ChannelType.GuildVoice, ChannelType.GuildStageVoice,
+  ];
+  const CHANNEL_ICON = {
+    [ChannelType.GuildCategory]: '📁', [ChannelType.GuildText]: '#', [ChannelType.GuildAnnouncement]: '📢',
+    [ChannelType.GuildForum]: '💬', [ChannelType.GuildMedia]: '🖼️', [ChannelType.GuildVoice]: '🔊',
+    [ChannelType.GuildStageVoice]: '🎙️',
+  };
+
+  // Réglages de la carte de rang lus dans le formulaire (revalidés par normalizeConfig)
+  const rankCardFromBody = (body) => ({
+    font: str(body.cardFont),
+    colors: { bg1: body.colorBg1, bg2: body.colorBg2, accent: body.colorAccent, text: body.colorText },
+  });
+
+  app.get('/guild/:guildId/levels', requireLogin, requireGuildAdmin, (req, res) => {
+    const guild = req.guild;
+    const cfg = levels.loadConfig(guild.id);
+    const roleName = (id) => guild.roles.cache.get(id)?.name;
+
+    const top = levels.leaderboard(guild.id, 25).map((r) => {
+      const m = guild.members.cache.get(r.user_id);
+      return {
+        ...r,
+        name: m?.displayName || req.app.locals.client.users.cache.get(r.user_id)?.username || `Membre parti (${r.user_id})`,
+        avatar: m?.displayAvatarURL({ extension: 'png', size: 64 }) || null,
+      };
+    });
+
+    res.render('levels', {
+      guild: guildView(guild),
+      active: 'levels',
+      base: levelsUrl(guild.id),
+      cfg,
+      rates: levels.RATES,
+      maxRewards: levels.MAX_REWARDS,
+      fonts: listFonts(),
+      cardDefaults: levels.DEFAULTS.card,
+      textChannels: textChannels(guild),
+      // Rôles récompenses possibles : ceux qu'Aiby (et toi) pouvez donner
+      rewardRoles: [...guild.roles.cache.values()]
+        .filter((r) => !rr.checkRoleAssignable(guild, r, req.member))
+        .sort((a, b) => b.position - a.position)
+        .map((r) => ({ id: r.id, name: r.name })),
+      rewardsBroken: cfg.rewards.list.filter((r) => !roleName(r.roleId)).length,
+      allRoles: [...guild.roles.cache.values()]
+        .filter((r) => r.id !== guild.id && !r.managed)
+        .sort((a, b) => b.position - a.position)
+        .map((r) => ({ id: r.id, name: r.name })),
+      xpChannels: [...guild.channels.cache.values()]
+        .filter((c) => XP_CHANNEL_TYPES.includes(c.type))
+        .sort((a, b) => a.rawPosition - b.rawPosition || a.type - b.type)
+        .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || '#' })),
+      top,
+      total: levels.countRanked(guild.id),
+      me: { display: req.member.displayName },
+    });
+  });
+
+  app.post('/guild/:guildId/levels', requireLogin, strictLimiter, requireGuildAdmin, (req, res) => {
+    const guild = req.guild;
+    const b = req.body;
+    const back = levelsUrl(guild.id);
+    const fail = (text) => { setFlash(req, 'error', text); return res.redirect(back); };
+    const current = levels.loadConfig(guild.id);
+
+    // Annonce
+    const announceMode = str(b.announceMode);
+    const announceChannelId = str(b.announceChannelId);
+    const message = str(b.announceMessage);
+    let announceChannel = null;
+    if (announceChannelId) {
+      announceChannel = SNOWFLAKE.test(announceChannelId) ? guild.channels.cache.get(announceChannelId) : null;
+      if (!announceChannel || announceChannel.type !== ChannelType.GuildText) return fail("Salon d'annonce invalide.");
+    }
+    if (announceMode === 'channel' && !announceChannel) return fail("Choisis le salon où annoncer les montées de niveau.");
+    if (!message || message.length > 1000) return fail('Le message d’annonce doit faire entre 1 et 1000 caractères.');
+
+    // Récompenses : deux listes alignées (niveau[i] ↔ rôle[i])
+    const lvls = list(b.rewardLevel);
+    const roleIds = list(b.rewardRole);
+    const rewards = [];
+    for (let i = 0; i < Math.max(lvls.length, roleIds.length); i += 1) {
+      const lvl = str(lvls[i]);
+      const roleId = str(roleIds[i]);
+      if (!lvl && !roleId) continue; // ligne vide
+      const n = Number(lvl);
+      if (!Number.isInteger(n) || n < 1 || n > levels.MAX_LEVEL) return fail(`Niveau de récompense invalide (1 à ${levels.MAX_LEVEL}).`);
+      const role = SNOWFLAKE.test(roleId) ? guild.roles.cache.get(roleId) : null;
+      if (!role) return fail(`Choisis un rôle pour la récompense du niveau ${n}.`);
+      // Les rôles déjà enregistrés restent acceptés tels quels, les nouveaux sont vérifiés
+      const known = current.rewards.list.some((r) => r.roleId === roleId);
+      const problem = rr.checkRoleAssignable(guild, role, req.member);
+      if (problem && !known) return fail(`@${role.name} : ${problem}`);
+      rewards.push({ level: n, roleId });
+    }
+    if (rewards.length > levels.MAX_REWARDS) return fail(`${levels.MAX_REWARDS} récompenses maximum.`);
+
+    // Rôles et salons sans XP : uniquement des éléments qui existent vraiment
+    const noXpRoleIds = list(b.noXpRoleIds).filter((id) => SNOWFLAKE.test(id) && guild.roles.cache.has(id));
+    const noXpChannelIds = list(b.noXpChannelIds).filter((id) => SNOWFLAKE.test(id) && guild.channels.cache.has(id));
+
+    const next = levels.normalizeConfig({
+      enabled: b.enabled === 'on',
+      announce: { mode: announceMode, channelId: announceChannel?.id ?? null, message },
+      rewards: { stack: b.rewardsMode !== 'replace', removeOnLoss: b.removeOnLoss === 'on', list: rewards },
+      rate: Number(b.rate),
+      text: {
+        enabled: b.textEnabled === 'on',
+        min: b.textMin, max: b.textMax, cooldown: b.textCooldown, forumBonus: b.forumBonus,
+      },
+      voice: {
+        enabled: b.voiceEnabled === 'on',
+        xp: b.voiceXp,
+        every: b.voiceEvery,
+        needCompany: b.voiceNeedCompany === 'on',
+        ignoreMuted: b.voiceIgnoreMuted === 'on',
+      },
+      noXpRoles: { mode: b.noXpRolesMode, ids: noXpRoleIds },
+      noXpChannels: { mode: b.noXpChannelsMode, ids: noXpChannelIds },
+      card: rankCardFromBody(b),
+    });
+    levels.saveConfig(guild.id, next);
+
+    const warnings = [];
+    if (announceChannel) {
+      const perms = announceChannel.permissionsFor(guild.members.me);
+      if (!perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+        warnings.push("Aiby ne peut pas écrire dans le salon d'annonce.");
+      }
+    }
+    if (next.rewards.list.length && !guild.members.me.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      warnings.push('Aiby a besoin de la permission « Gérer les rôles » pour donner les récompenses.');
+    }
+    if (next.noXpChannels.mode === 'only' && !next.noXpChannels.ids.length) {
+      warnings.push("Aucun salon n'est autorisé : personne ne gagnera d'XP.");
+    }
+    setFlash(req, warnings.length ? 'warning' : 'success', warnings.length ? `Enregistré, mais : ${warnings.join(' ')}` : 'Modifications enregistrées ✅');
+    res.redirect(back);
+  });
+
+  // Aperçu de la carte de rang avec le profil de l'admin (rien n'est enregistré)
+  app.post('/guild/:guildId/levels/preview.png', requireLogin, previewLimiter, requireGuildAdmin, async (req, res) => {
+    try {
+      const card = levels.normalizeConfig({ card: rankCardFromBody(req.body) }).card;
+      const stats = levels.getStats(req.guild.id, req.member.id);
+      const buffer = await createRankCard({
+        displayName: req.member.displayName,
+        avatarUrl: req.member.displayAvatarURL({ extension: 'png', size: 256 }),
+        stats,
+        card,
+      });
+      res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+      res.send(buffer);
+    } catch (err) {
+      console.error('[dashboard levels preview]', err);
+      res.status(500).end();
+    }
+  });
+
+  // Remise à zéro de tout le classement (confirmation obligatoire)
+  app.post('/guild/:guildId/levels/reset', requireLogin, strictLimiter, requireGuildAdmin, (req, res) => {
+    if (str(req.body.confirm).toUpperCase() !== 'RESET') {
+      setFlash(req, 'error', 'Tape RESET dans le champ pour confirmer la remise à zéro.');
+      return res.redirect(levelsUrl(req.guild.id));
+    }
+    const n = levels.resetGuild(req.guild.id);
+    setFlash(req, 'success', `Classement remis à zéro (${n} membre(s)). Les rôles déjà donnés ne sont pas retirés.`);
+    res.redirect(levelsUrl(req.guild.id));
   });
 
   // ---------- Bot personnalisé ----------
