@@ -17,6 +17,7 @@ const {
 } = require('../utils/welcomeCard');
 const customBots = require('../modules/customBots');
 const rr = require('../modules/reactionRoles');
+const rss = require('../modules/rss');
 const authRouter = require('./auth');
 const MANAGE_MASK = 0x28n;          // Administrateur | Gérer le serveur
 const GUILDS_FRESH_MS = 2 * 60 * 60 * 1000;
@@ -250,6 +251,8 @@ function startDashboard(client) {
     const gbChannel = gb.channelId ? guild.channels.cache.get(gb.channelId) : null;
     const panels = rr.listPanels(guild.id);
     const published = panels.filter((p) => p.message_id).length;
+    const feeds = rss.listFeeds(guild.id);
+    const feedsOn = feeds.filter((f) => f.enabled).length;
 
     const modules = [
       {
@@ -283,6 +286,14 @@ function startDashboard(client) {
         summary: `${panels.length} panneau(x), ${published} publié(s)`,
         state: published > 0 ? 'on' : 'off',
         stateLabel: published > 0 ? 'Actif' : 'Aucun panneau publié',
+      },
+      {
+        icon: '📰',
+        name: 'Flux RSS',
+        href: `/guild/${guild.id}/rss`,
+        summary: `${feedsOn} flux actif(s) sur ${feeds.length}`,
+        state: feedsOn > 0 ? 'on' : 'off',
+        stateLabel: feedsOn > 0 ? 'Actif' : 'Aucun flux actif',
       },
       {
         icon: '🔎',
@@ -798,7 +809,221 @@ function startDashboard(client) {
     }
   });
 
-    // ---------- Bot personnalisé ----------
+  // ---------- Flux RSS ----------
+  const rssUrl = (guildId, feedId) => `/guild/${guildId}/rss${feedId ? `/${feedId}` : ''}`;
+  const COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+  // Le flux doit exister ET appartenir à ce serveur
+  function loadFeed(req, res, next) {
+    const id = req.params.feedId;
+    const feed = /^\d{1,9}$/.test(id) ? rss.getFeed(Number(id)) : null;
+    if (!feed || feed.guild_id !== req.guild.id) {
+      return res.status(404).render('error', { message: 'Flux introuvable.' });
+    }
+    req.feed = feed;
+    next();
+  }
+
+  // On ne fait jamais confiance au formulaire : tout est revérifié ici
+  function readFeedForm(req) {
+    const guild = req.guild;
+    const values = {
+      url: str(req.body.url),
+      channelId: str(req.body.channelId),
+      roleId: str(req.body.roleId),
+      message: str(req.body.message),
+      color: str(req.body.color).toLowerCase(),
+      enabled: req.body.enabled === 'on',
+    };
+
+    let url;
+    try { url = new URL(values.url); } catch { url = null; }
+    if (!url || !['http:', 'https:'].includes(url.protocol) || values.url.length > 500) {
+      return { values, error: 'Lien RSS invalide : il doit commencer par http:// ou https://' };
+    }
+    const allowedChannels = new Set(rss.postableChannels(guild).map((c) => c.id));
+    if (!SNOWFLAKE.test(values.channelId) || !allowedChannels.has(values.channelId)) {
+      return { values, error: 'Choisis un salon valide.' };
+    }
+    if (values.roleId) {
+      const allowedRoles = new Set(rss.mentionableRoles(guild).map((r) => r.id));
+      if (!SNOWFLAKE.test(values.roleId) || !allowedRoles.has(values.roleId)) return { values, error: 'Rôle invalide.' };
+    }
+    if (values.message.length > 500) return { values, error: 'Le message est limité à 500 caractères.' };
+    if (values.color && !COLOR_RE.test(values.color)) return { values, error: 'Couleur invalide.' };
+
+    return {
+      values,
+      data: {
+        url: values.url,
+        channelId: values.channelId,
+        roleId: values.roleId || null,
+        message: values.message || rss.DEFAULT_MESSAGE,
+        color: values.color || rss.DEFAULT_COLOR,
+        enabled: values.enabled,
+      },
+    };
+  }
+
+  // Avertissements (le flux est enregistré mais risque de ne pas fonctionner comme prévu)
+  function feedWarnings(guild, channelId, roleId) {
+    const channel = guild.channels.cache.get(channelId) || null;
+    const role = roleId ? guild.roles.cache.get(roleId) : null;
+    return [rss.channelProblem(guild, channel), roleId && !role ? 'Le rôle choisi a été supprimé.' : rss.roleProblem(guild, role, channel)]
+      .filter(Boolean);
+  }
+
+  function renderFeedForm(req, res, { feed = null, values, status = 200, flash } = {}) {
+    const guild = req.guild;
+    if (flash) res.locals.flash = flash;
+    res.status(status).render('rss-feed', {
+      guild: guildView(guild),
+      active: 'rss',
+      base: rssUrl(guild.id),
+      feed,
+      values,
+      channels: rss.postableChannels(guild),
+      roles: rss.mentionableRoles(guild),
+      defaults: { message: rss.DEFAULT_MESSAGE, color: rss.DEFAULT_COLOR },
+      warnings: feed ? feedWarnings(guild, values.channelId, values.roleId) : [],
+    });
+  }
+
+  // Liste des flux
+  app.get('/guild/:guildId/rss', requireLogin, requireGuildAdmin, (req, res) => {
+    const guild = req.guild;
+    const feeds = rss.listFeeds(guild.id).map((f) => {
+      const ch = guild.channels.cache.get(f.channel_id);
+      const role = f.role_id ? guild.roles.cache.get(f.role_id) : null;
+      return {
+        id: f.id,
+        title: f.title || f.url,
+        url: f.url,
+        channelName: ch ? ch.name : 'salon supprimé',
+        roleName: f.role_id ? (role ? role.name : 'rôle supprimé') : null,
+        enabled: Boolean(f.enabled),
+        error: f.last_error,
+      };
+    });
+    res.render('rss', {
+      guild: guildView(guild),
+      active: 'rss',
+      base: rssUrl(guild.id),
+      feeds,
+      max: rss.MAX_FEEDS,
+    });
+  });
+
+  // Nouveau flux
+  app.get('/guild/:guildId/rss/new', requireLogin, requireGuildAdmin, (req, res) => {
+    renderFeedForm(req, res, {
+      values: { url: '', channelId: '', roleId: '', message: rss.DEFAULT_MESSAGE, color: rss.DEFAULT_COLOR, enabled: true },
+    });
+  });
+
+  app.post('/guild/:guildId/rss/new', requireLogin, strictLimiter, requireGuildAdmin, async (req, res, next) => {
+    try {
+      const guild = req.guild;
+      const form = readFeedForm(req);
+      const fail = (text) => renderFeedForm(req, res, { values: form.values, status: 400, flash: { type: 'error', text } });
+
+      if (form.error) return fail(form.error);
+      if (rss.countFeeds(guild.id) >= rss.MAX_FEEDS) return fail(`Limite de ${rss.MAX_FEEDS} flux atteinte.`);
+      if (rss.listFeeds(guild.id).some((f) => f.url === form.data.url && f.channel_id === form.data.channelId)) {
+        return fail('Ce flux est déjà suivi dans ce salon.');
+      }
+
+      let created;
+      try {
+        created = await rss.createFeed(guild.id, form.data);
+      } catch (err) {
+        return fail(`Impossible de lire ce flux : ${err.message}`);
+      }
+
+      const warnings = feedWarnings(guild, form.data.channelId, form.data.roleId);
+      setFlash(
+        req,
+        warnings.length ? 'warning' : 'success',
+        warnings.length
+          ? `Flux ajouté, mais : ${warnings.join(' ')}`
+          : `Flux « ${created.feed.title} » ajouté ✅ Les prochains articles seront publiés automatiquement.`
+      );
+      res.redirect(rssUrl(guild.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Page d'un flux
+  app.get('/guild/:guildId/rss/:feedId', requireLogin, requireGuildAdmin, loadFeed, (req, res) => {
+    const f = req.feed;
+    renderFeedForm(req, res, {
+      feed: f,
+      values: { url: f.url, channelId: f.channel_id, roleId: f.role_id || '', message: f.message, color: f.color, enabled: Boolean(f.enabled) },
+    });
+  });
+
+  // Enregistrement
+  app.post('/guild/:guildId/rss/:feedId', requireLogin, strictLimiter, requireGuildAdmin, loadFeed, async (req, res, next) => {
+    try {
+      const { guild, feed } = req;
+      const form = readFeedForm(req);
+      const fail = (text) => renderFeedForm(req, res, { feed, values: form.values, status: 400, flash: { type: 'error', text } });
+      if (form.error) return fail(form.error);
+
+      if (form.data.url !== feed.url) {
+        try {
+          await rss.changeUrl(feed, form.data.url);
+        } catch (err) {
+          return fail(`Impossible de lire ce flux : ${err.message}`);
+        }
+      }
+      rss.updateFeed(feed.id, {
+        channel_id: form.data.channelId,
+        role_id: form.data.roleId,
+        message: form.data.message,
+        color: form.data.color,
+        enabled: form.data.enabled ? 1 : 0,
+      });
+
+      const warnings = feedWarnings(guild, form.data.channelId, form.data.roleId);
+      setFlash(req, warnings.length ? 'warning' : 'success', warnings.length ? `Enregistré, mais : ${warnings.join(' ')}` : 'Modifications enregistrées ✅');
+      res.redirect(rssUrl(guild.id, feed.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Activer / désactiver depuis la liste
+  app.post('/guild/:guildId/rss/:feedId/toggle', requireLogin, writeLimiter, requireGuildAdmin, loadFeed, (req, res) => {
+    rss.updateFeed(req.feed.id, { enabled: req.feed.enabled ? 0 : 1 });
+    setFlash(req, 'success', req.feed.enabled ? 'Flux désactivé.' : 'Flux activé ✅');
+    res.redirect(rssUrl(req.guild.id));
+  });
+
+  // Envoi du dernier article pour tester
+  app.post('/guild/:guildId/rss/:feedId/test', requireLogin, strictLimiter, requireGuildAdmin, loadFeed, async (req, res, next) => {
+    try {
+      try {
+        await rss.sendTest(req.guild, req.feed);
+        setFlash(req, 'success', 'Dernier article envoyé dans le salon ✅');
+      } catch (err) {
+        setFlash(req, 'error', `Test impossible : ${err.message}`);
+      }
+      res.redirect(rssUrl(req.guild.id, req.feed.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Suppression
+  app.post('/guild/:guildId/rss/:feedId/delete', requireLogin, writeLimiter, requireGuildAdmin, loadFeed, (req, res) => {
+    rss.deleteFeed(req.feed.id);
+    setFlash(req, 'success', `Flux « ${req.feed.title || req.feed.url} » supprimé ✅`);
+    res.redirect(rssUrl(req.guild.id));
+  });
+
+  // ---------- Bot personnalisé ----------
   const customUrl = (guildId) => `/guild/${guildId}/custom-bot`;
 
   app.get('/guild/:guildId/custom-bot', requireLogin, requireGuildSetup, (req, res) => {
