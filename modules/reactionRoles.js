@@ -314,8 +314,12 @@ async function publishPanel(guild, panel, targetChannel = null) {
   const payload = { ...buildPanelMessage(panel, entries), allowedMentions: { parse: [] } };
 
   let msg = null;
-  if (panel.message_id && panel.channel_id === channel.id) {
+   if (panel.message_id && panel.channel_id === channel.id) {
     msg = await channel.messages.fetch(panel.message_id).catch(() => null);
+    if (msg && msg.author.id !== guild.members.me.id) {
+      await msg.delete().catch(() => {}); // publié par un autre bot : on le remplace
+      msg = null;
+    }
     if (msg) await msg.edit(payload);
   }
   const updated = Boolean(msg);

@@ -20,7 +20,7 @@ router.get('/login', (req, res) => {
     client_id: process.env.CLIENT_ID,
     redirect_uri: redirectUri(),
     response_type: 'code',
-    scope: 'identify', // le strict minimum
+    scope: 'identify guilds', // identifiant + liste des serveurs (avec tes permissions)
     state,
     prompt: 'none',
   });
@@ -59,6 +59,16 @@ router.get('/callback', async (req, res) => {
     const me = await meRes.json();
     if (!/^\d{17,20}$/.test(me.id)) throw new Error('Identifiant invalide');
 
+    // Serveurs que l'utilisateur peut gérer (propriétaire, Administrateur ou Gérer le serveur)
+    const gRes = await fetch(`${DISCORD}/users/@me/guilds`, {
+      headers: { Authorization: `Bearer ${access_token}` },
+    });
+    const rawGuilds = gRes.ok ? await gRes.json() : [];
+    const guilds = rawGuilds
+      .filter((g) => /^\d{17,20}$/.test(g.id))
+      .filter((g) => g.owner || (BigInt(g.permissions) & 0x28n) !== 0n) // 0x8 admin, 0x20 gérer le serveur
+      .map((g) => ({ id: g.id, name: g.name, icon: g.icon, owner: g.owner, permissions: g.permissions }));
+
     // On n'a plus besoin du jeton : on le révoque
     await fetch(`${DISCORD}/oauth2/token/revoke`, {
       method: 'POST',
@@ -83,6 +93,8 @@ router.get('/callback', async (req, res) => {
     req.session.regenerate((err) => {
       if (err) throw err;
       req.session.user = user;
+      req.session.guilds = guilds;
+      req.session.guildsAt = Date.now();
       req.session.save(() => res.redirect('/servers'));
     });
   } catch (err) {

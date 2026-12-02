@@ -1,0 +1,113 @@
+<%- include('partials/guild-head', { title: 'Bot personnalisé', guild, active }) %>
+
+<div class="page-head">
+  <div>
+    <h1>🤖 Bot personnalisé</h1>
+    <p class="muted">Donne ton propre nom et ton propre avatar au bot de ton serveur.</p>
+  </div>
+  <span class="badge <%= bot.inGuild ? 'on' : 'off' %>"><%= bot.inGuild ? 'En ligne' : 'Hors ligne' %></span>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+
+<div class="cols">
+  <div class="settings">
+
+    <section class="panel">
+      <header>
+        <h2>Comment faire</h2>
+        <p>À faire une seule fois, sur le Developer Portal de Discord.</p>
+      </header>
+      <ol class="steps">
+        <li>Va sur <strong>discord.com/developers/applications</strong> et clique sur « New Application ». Le nom et l'icône de l'application seront ceux de ton bot.</li>
+        <li>Onglet <strong>Bot</strong> : active <strong>Server Members Intent</strong>. Tu peux aussi y mettre une bannière, et désactiver « Public Bot ».</li>
+        <li>Clique sur <strong>Reset Token</strong>, copie le jeton et colle-le ci-dessous, puis enregistre.</li>
+        <li>Clique sur <strong>Inviter mon bot</strong> (à droite). Aiby n'a pas besoin d'être sur ton serveur : ton bot fait tout.</li>
+      </ol>
+    </section>
+
+    <form method="post" action="<%= base %>" class="panel">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <header>
+        <h2>Réglages</h2>
+        <p>Le jeton est chiffré et ne s'affiche plus jamais après l'enregistrement.</p>
+      </header>
+      <div class="fields">
+        <label class="toggle">
+          <input type="checkbox" name="enabled" <%= bot.enabled || !bot.hasToken ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Utiliser mon bot personnalisé</span>
+        </label>
+
+        <label class="field">
+          <span class="lbl">Jeton du bot</span>
+          <input type="password" name="token" autocomplete="off" spellcheck="false" maxlength="200"
+                 placeholder="<%= bot.hasToken ? '•••••• enregistré (laisse vide pour le garder)' : 'Colle ton jeton ici' %>">
+          <span class="hint">Ne le partage jamais. Si tu l'as fait fuiter, régénère-le dans le Developer Portal.</span>
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Statut</span>
+            <select name="status">
+              <option value="online" <%= bot.status === 'online' ? 'selected' : '' %>>En ligne</option>
+              <option value="idle" <%= bot.status === 'idle' ? 'selected' : '' %>>Absent</option>
+              <option value="dnd" <%= bot.status === 'dnd' ? 'selected' : '' %>>Ne pas déranger</option>
+              <option value="invisible" <%= bot.status === 'invisible' ? 'selected' : '' %>>Invisible</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="lbl">Type d'activité</span>
+            <select name="activityType">
+              <% const labels = { Playing: 'Joue à', Listening: 'Écoute', Watching: 'Regarde', Competing: 'Participe à' }; %>
+              <% bot.activityTypes.forEach(t => { %>
+                <option value="<%= t %>" <%= bot.activityType === t ? 'selected' : '' %>><%= labels[t] %></option>
+              <% }) %>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="lbl">Texte du statut</span>
+          <input type="text" name="activityText" maxlength="128" value="<%= bot.activityText %>" placeholder="/help">
+        </label>
+
+        <div class="actions"><button class="btn primary" type="submit">Enregistrer</button></div>
+      </div>
+    </form>
+
+    <% if (bot.hasToken) { %>
+    <section class="panel">
+      <header>
+        <h2>Revenir à Aiby</h2>
+        <p>Supprime le jeton enregistré. Aiby reprend toutes les fonctions du serveur.</p>
+      </header>
+      <form method="post" action="<%= base %>/remove" data-confirm="Supprimer le bot personnalisé ?">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn danger" type="submit">Supprimer le bot personnalisé</button>
+      </form>
+    </section>
+    <% } %>
+  </div>
+
+  <aside class="preview-col">
+    <div class="panel">
+      <header>
+        <h2>État</h2>
+        <p><%= bot.botTag ? bot.botTag : 'Aucun bot configuré' %></p>
+      </header>
+      <p class="tiny muted">
+        <%= bot.online ? '✅ Connecté à Discord.' : '⚪ Non connecté.' %><br>
+        <%= bot.inGuild ? '✅ Présent sur ce serveur.' : '⚪ Pas encore invité sur ce serveur.' %>
+      </p>
+      <% if (bot.inviteUrl) { %>
+        <a class="btn primary block" href="<%= bot.inviteUrl %>" target="_blank" rel="noopener noreferrer">Inviter mon bot</a>
+      <% } %>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/roles.js" defer></script>
+<%- include('partials/guild-foot') %>

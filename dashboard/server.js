@@ -15,38 +15,63 @@ const {
   createWelcomeCard, normalizeCard, listFonts, cardDefaultsFor,
   saveBackground, deleteBackground, hasCustomBackground,
 } = require('../utils/welcomeCard');
+const customBots = require('../modules/customBots');
 const rr = require('../modules/reactionRoles');
 const authRouter = require('./auth');
-
-// ---------- Accès à un serveur : vérifié EN DIRECT à chaque requête ----------
-async function userCanManage(guild, userId) {
-  const member = await guild.members.fetch(userId).catch(() => null);
-  if (!member) return null;
-  const ok = guild.ownerId === member.id || member.permissions.has(PermissionFlagsBits.ManageGuild);
-  return ok ? member : null;
-}
+const MANAGE_MASK = 0x28n;          // Administrateur | Gérer le serveur
+const GUILDS_FRESH_MS = 2 * 60 * 60 * 1000;
 
 function requireLogin(req, res, next) {
   if (!req.session.user) return res.redirect('/');
   next();
 }
 
+// Serveur de la session que l'utilisateur peut gérer (d'après Discord à la connexion)
+function sessionGuild(req, guildId) {
+  if (!/^\d{17,20}$/.test(String(guildId))) return null;
+  const g = (req.session.guilds || []).find((x) => x.id === guildId);
+  if (!g) return null;
+  return g.owner || (BigInt(g.permissions) & MANAGE_MASK) !== 0n ? g : null;
+}
+
+const iconUrl = (g) => (g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=128` : null);
+
+// Pages qui exigent un bot actif : vérification EN DIRECT via le bot du serveur
 async function requireGuildAdmin(req, res, next) {
   try {
-    const { guildId } = req.params;
-    const guild = /^\d{17,20}$/.test(guildId) ? req.app.locals.client.guilds.cache.get(guildId) : null;
-    if (!guild) return res.status(404).render('error', { message: 'Serveur introuvable.' });
+    const sg = sessionGuild(req, req.params.guildId);
+    if (!sg) return res.status(403).render('error', { message: "Tu n'as pas la permission de gérer ce serveur." });
 
-    const member = await userCanManage(guild, req.session.user.id);
-    if (!member) {
-      return res.status(403).render('error', { message: "Tu n'as pas la permission de gérer ce serveur." });
+    const guild = customBots.guildFor(sg.id) || req.app.locals.client.guilds.cache.get(sg.id);
+    if (!guild) {
+      req.session.flash = { type: 'warning', text: "Connecte d'abord ton bot à ce serveur pour utiliser les modules." };
+      return res.redirect(`/guild/${sg.id}/custom-bot`);
     }
+
+    const member = await guild.members.fetch(req.session.user.id).catch(() => null);
+    const ok = member && (guild.ownerId === member.id || member.permissions.has(PermissionFlagsBits.ManageGuild));
+    if (!ok) return res.status(403).render('error', { message: "Tu n'as pas la permission de gérer ce serveur." });
+
     req.guild = guild;
     req.member = member;
     next();
   } catch (err) {
     next(err);
   }
+}
+
+// Page de configuration du bot : fonctionne même sans bot sur le serveur
+function requireGuildSetup(req, res, next) {
+  const sg = sessionGuild(req, req.params.guildId);
+  if (!sg) return res.status(403).render('error', { message: "Tu n'as pas la permission de gérer ce serveur." });
+  if (req.method !== 'GET' && Date.now() - (req.session.guildsAt || 0) > GUILDS_FRESH_MS) {
+    return res.status(403).render('error', {
+      message: 'Ta connexion date un peu. Déconnecte-toi, reconnecte-toi, puis réessaie.',
+    });
+  }
+  const live = customBots.guildFor(sg.id);
+  req.guildInfo = { id: sg.id, name: sg.name, icon: iconUrl(sg), memberCount: live?.memberCount ?? null };
+  next();
 }
 
 function safeEqual(a, b) {
@@ -199,17 +224,20 @@ function startDashboard(client) {
   });
 
   // Liste des serveurs que l'utilisateur peut gérer (et où le bot est présent)
-  app.get('/servers', requireLogin, async (req, res, next) => {
-    try {
-      const guilds = [];
-      for (const guild of client.guilds.cache.values()) {
-        if (await userCanManage(guild, req.session.user.id)) guilds.push(guildView(guild));
-      }
-      if (guilds.length === 1) return res.redirect(`/guild/${guilds[0].id}`);
-      res.render('servers', { guilds });
-    } catch (err) {
-      next(err);
-    }
+  const inviteUrl = () =>
+    `https://discord.com/oauth2/authorize?client_id=${process.env.CLIENT_ID}&scope=bot%20applications.commands&permissions=268561472`;
+
+  app.get('/servers', requireLogin, (req, res) => {
+    const guilds = (req.session.guilds || []).map((g) => {
+      const live = customBots.guildFor(g.id) || client.guilds.cache.get(g.id);
+      return { id: g.id, name: g.name, icon: iconUrl(g), memberCount: live?.memberCount ?? null, ready: Boolean(live) };
+    });
+
+    // Les serveurs où le bot est déjà présent d'abord, puis l'ordre alphabétique
+    guilds.sort((a, b) => Number(b.ready) - Number(a.ready) || a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+
+    if (guilds.length === 1 && guilds[0].ready) return res.redirect(`/guild/${guilds[0].id}`);
+    res.render('servers', { guilds, inviteUrl: inviteUrl() });
   });
 
   // Vue d'ensemble d'un serveur
@@ -224,6 +252,14 @@ function startDashboard(client) {
     const published = panels.filter((p) => p.message_id).length;
 
     const modules = [
+      {
+        icon: '🤖',
+        name: 'Bot personnalisé',
+        href: `/guild/${guild.id}/custom-bot`,
+        summary: 'Ton propre nom, avatar et statut',
+        state: customBots.isActive(guild.id) ? 'on' : 'off',
+        stateLabel: customBots.isActive(guild.id) ? 'En ligne' : 'Désactivé',
+      },
       {
         icon: '👋',
         name: 'Bienvenue',
@@ -729,6 +765,42 @@ function startDashboard(client) {
       rr.deletePanel(panel.id);
       setFlash(req, 'success', `Panneau « ${panel.name} » supprimé ✅`);
       res.redirect(rolesUrl(guild.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+    // ---------- Bot personnalisé ----------
+  const customUrl = (guildId) => `/guild/${guildId}/custom-bot`;
+
+  app.get('/guild/:guildId/custom-bot', requireLogin, requireGuildSetup, (req, res) => {
+    res.render('custom-bot', {
+      guild: req.guildInfo,
+      active: 'custombot',
+      base: customUrl(req.guildInfo.id),
+      bot: customBots.publicView(req.guildInfo.id),
+    });
+  });
+
+  app.post('/guild/:guildId/custom-bot', requireLogin, strictLimiter, requireGuildSetup, async (req, res, next) => {
+    try {
+      const id = req.guildInfo.id;
+      const result = await customBots.save(id, req.body);
+      if (!result.ok) setFlash(req, 'error', result.reason);
+      else if (customBots.publicView(id).enabled && !customBots.isActive(id)) {
+        setFlash(req, 'warning', 'Enregistré. Ton bot est connecté, il ne reste qu’à l’inviter sur le serveur avec le bouton à droite.');
+      } else setFlash(req, 'success', 'Modifications enregistrées ✅');
+      res.redirect(customUrl(id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/guild/:guildId/custom-bot/remove', requireLogin, strictLimiter, requireGuildSetup, async (req, res, next) => {
+    try {
+      await customBots.remove(req.guildInfo.id);
+      setFlash(req, 'success', 'Bot personnalisé supprimé ✅');
+      res.redirect(customUrl(req.guildInfo.id));
     } catch (err) {
       next(err);
     }

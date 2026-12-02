@@ -1,16 +1,28 @@
 <%- include('partials/head', { title: 'Tes serveurs' }) %>
 <%- include('partials/topbar') %>
 <main class="page">
-  <h1>Choisis un serveur</h1>
+  <div class="page-head">
+    <h1>Choisis un serveur</h1>
+    <a class="btn primary" href="<%= inviteUrl %>" target="_blank" rel="noopener noreferrer">➕ Inviter Aiby</a>
+  </div>
+
   <% if (!guilds.length) { %>
-    <div class="card"><p>Aiby n'est présent sur aucun serveur que tu peux gérer. Il te faut la permission « Gérer le serveur ».</p></div>
+    <div class="card">
+      <p>Aucun serveur trouvé. Il te faut la permission « Gérer le serveur » sur au moins un serveur.</p>
+      <p class="tiny muted">Si tu viens de modifier tes permissions ou que la liste semble incomplète, déconnecte-toi puis reconnecte-toi.</p>
+    </div>
   <% } else { %>
     <div class="grid">
       <% guilds.forEach(g => { %>
         <a class="card server" href="/guild/<%= g.id %>">
           <% if (g.icon) { %><img src="<%= g.icon %>" alt=""><% } else { %><span class="ph"><%= g.name.charAt(0) %></span><% } %>
           <strong><%= g.name %></strong>
-          <span class="muted"><%= g.memberCount %> membres</span>
+          <% if (g.ready) { %>
+            <span class="muted"><%= g.memberCount %> membres</span>
+            <span class="badge access">Accéder</span>
+          <% } else { %>
+            <span class="badge off">À configurer</span>
+          <% } %>
         </a>
       <% }) %>
     </div>

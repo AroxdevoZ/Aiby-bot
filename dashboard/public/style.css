@@ -97,11 +97,13 @@ a.module { display: block; }
 .val { color: var(--accent2); font-weight: 600; }
 .hint { color: var(--muted); font-size: .8rem; font-weight: 400; }
 
-.settings input[type="text"], .settings select, .settings textarea {
+.settings input[type="text"], .settings input[type="password"], .settings select, .settings textarea {
   width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
   border-radius: 8px; padding: 10px 12px; font: inherit; font-weight: 400; }
-.settings input[type="text"]:focus, .settings select:focus, .settings textarea:focus {
+.settings input[type="text"]:focus, .settings input[type="password"]:focus, .settings select:focus, .settings textarea:focus {
   outline: 2px solid var(--accent); border-color: transparent; }
+.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: .9rem; }
+.steps strong { color: var(--text); }
 .settings textarea { resize: vertical; }
 .settings input[type="range"] { width: 100%; accent-color: var(--accent); }
 
@@ -212,3 +214,19 @@ a.module { display: block; }
 .pick:hover { background: var(--panel2); }
 .pick input { width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
 .pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Menu utilisateur */
+.usermenu { position: relative; }
+.usermenu summary { list-style: none; cursor: pointer; padding: 6px 10px; border-radius: 10px; user-select: none; }
+.usermenu summary::-webkit-details-marker { display: none; }
+.usermenu summary:hover, .usermenu[open] summary { background: var(--panel2); }
+.caret { color: var(--muted); font-size: .8rem; }
+.usermenu .menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 190px; z-index: 20;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45); display: flex; flex-direction: column; gap: 2px; }
+.usermenu .menu a, .usermenu .menu button { display: block; width: 100%; text-align: left; padding: 10px 12px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.usermenu .menu a:hover, .usermenu .menu button:hover { background: var(--panel2); }
+.usermenu .menu form { margin: 0; }
+.badge.access { background: #3b82f6; color: #fff; padding: 6px 18px; font-size: .85rem; }
+.card.server:hover .badge.access { background: #2f6fd6; }
