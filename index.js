@@ -10,6 +10,7 @@ const client = new Client({
     GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.GuildMessages,     // XP des messages (le contenu n'est pas lu)
     GatewayIntentBits.GuildVoiceStates,  // XP du vocal
+    GatewayIntentBits.GuildModeration,   // logs du serveur en direct (dashboard)
   ],
   partials: [Partials.GuildMember, Partials.Message, Partials.Channel, Partials.Reaction, Partials.User],
 });

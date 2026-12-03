@@ -20,6 +20,7 @@ const rr = require('../modules/reactionRoles');
 const rss = require('../modules/rss');
 const levels = require('../modules/levels');
 const economy = require('../modules/economy');
+const auditLog = require('../modules/auditLog');
 const shopDiscord = require('../modules/shopDiscord');
 const { createRankCard } = require('../utils/rankCard');
 const authRouter = require('./auth');
@@ -1520,6 +1521,186 @@ function startDashboard(client) {
     } catch (err) {
       next(err);
     }
+  });
+
+  // ---------- Logs du serveur Discord (journal d'audit) ----------
+  const auditUrl = (guildId) => `/guild/${guildId}/audit`;
+  const AUDIT_PER_PAGE = 50;
+
+  // Salon, rôle ou membre (nom, mention ou ID) -> identifiants
+  async function findTargetIds(guild, raw) {
+    const q = raw.replace(/^<[@#][!&]?(\d{17,20})>$/, '$1').replace(/^[#@]/, '').trim();
+    if (SNOWFLAKE.test(q)) return [q];
+    const low = q.toLowerCase();
+    const ids = new Set(await findUserIds(guild, q));
+    guild.channels.cache.forEach((c) => { if (c.name.toLowerCase().includes(low)) ids.add(c.id); });
+    guild.roles.cache.forEach((r) => { if (r.name.toLowerCase().includes(low)) ids.add(r.id); });
+    return [...ids].slice(0, 500);
+  }
+
+  async function auditFilters(guild, query) {
+    const q = (k, max = 100) => (typeof query[k] === 'string' ? query[k].trim().slice(0, max) : '');
+    const day = (v) => {
+      if (!DATE_RE.test(v)) return null;
+      const t = new Date(`${v}T00:00:00`).getTime();
+      return Number.isFinite(t) ? Math.floor(t / 1000) : null;
+    };
+    const form = {
+      target: q('target'),
+      by: q('by'),
+      text: q('text', 80),
+      origin: ['human', 'bot'].includes(q('origin')) ? q('origin') : '',
+      reason: ['with', 'without'].includes(q('reason')) ? q('reason') : '',
+      types: list(query.type).filter((t) => auditLog.ACTIONS[t]),
+      from: DATE_RE.test(q('from')) ? q('from') : '',
+      to: DATE_RE.test(q('to')) ? q('to') : '',
+      sort: auditLog.SORTS[q('sort')] ? q('sort') : 'recent',
+    };
+    const to = day(form.to);
+    const filters = {
+      kinds: form.types, text: form.text || null, origin: form.origin || null, reason: form.reason || null,
+      from: day(form.from), to: to !== null ? to + 86400 : null, sort: form.sort,
+    };
+    if (form.target) {
+      filters.targetIds = await findTargetIds(guild, form.target);
+      // Un salon ou un rôle supprimé n'existe plus : on cherche aussi dans le nom gardé en base
+      if (!SNOWFLAKE.test(form.target)) filters.targetText = form.target.replace(/^[#@]/, '');
+    }
+    if (form.by) filters.executorIds = await findUserIds(guild, form.by);
+    return { form, filters };
+  }
+
+  // Nom affiché d'une cible selon son type
+  function auditTarget(guild, r) {
+    if (!r.target_id && !r.target_name) return null;
+    const type = r.target_type;
+    if (type === 'User') {
+      const m = guild.members.cache.get(r.target_id);
+      return { kind: 'user', name: m?.displayName || client.users.cache.get(r.target_id)?.username || r.target_name || `Membre parti (${r.target_id})`, avatar: m?.displayAvatarURL({ extension: 'png', size: 64 }) || null };
+    }
+    if (type === 'Guild') return { kind: 'guild', name: 'Le serveur' };
+    if (type === 'Channel' || type === 'Thread') {
+      const c = guild.channels.cache.get(r.target_id);
+      return { kind: 'channel', name: `#${c?.name || r.target_name || r.target_id}`, gone: !c };
+    }
+    if (type === 'Role') {
+      const role = guild.roles.cache.get(r.target_id);
+      return { kind: 'role', name: `@${role?.name || r.target_name || r.target_id}`, gone: !role };
+    }
+    if (type === 'Invite') return { kind: 'other', name: `Invitation ${r.target_name || ''}`.trim() };
+    return { kind: 'other', name: r.target_name || r.target_id };
+  }
+
+  const executorName = (guild, r) =>
+    guild.members.cache.get(r.executor_id)?.displayName || client.users.cache.get(r.executor_id)?.username || r.executor_name || `Membre parti (${r.executor_id})`;
+
+  app.get('/guild/:guildId/audit', requireLogin, requireGuildAdmin, async (req, res, next) => {
+    try {
+      const guild = req.guild;
+      const canRead = auditLog.canRead(guild);
+      if (canRead) await auditLog.quickSync(guild); // rattrape ce qui manque (bot hors ligne, etc.)
+      const { form, filters } = await auditFilters(guild, req.query);
+
+      if (req.query.format === 'csv') {
+        const { rows } = auditLog.search(guild.id, filters, { limit: 10000 });
+        const cell = (v) => {
+          let s = v === null || v === undefined ? '' : String(v);
+          if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+          return `"${s.replace(/"/g, '""')}"`;
+        };
+        const lines = [['Date', 'Action', 'Fait par', 'ID auteur', 'Bot', 'Cible', 'ID cible', 'Détails', 'Raison']];
+        for (const r of rows) {
+          const details = [...auditLog.describeExtra(guild, r), ...auditLog.describeChanges(guild, r).map((c) => `${c.label} : ${c.text}`)].join(' | ');
+          lines.push([
+            cell(fmtDate(r.created_at)), cell(auditLog.ACTIONS[r.kind]?.label || r.kind),
+            cell(r.executor_id ? executorName(guild, r) : ''), cell(r.executor_id || ''), r.executor_bot ? 'oui' : 'non',
+            cell(auditTarget(guild, r)?.name || ''), cell(r.target_id || ''), cell(details), cell(r.reason || ''),
+          ]);
+        }
+        res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="logs-serveur-${guild.id}.csv"` });
+        return res.send('﻿' + lines.map((l) => l.join(';')).join('\r\n'));
+      }
+
+      const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1));
+      const { rows, stats, oldest } = auditLog.search(guild.id, filters, { limit: AUDIT_PER_PAGE, offset: (page - 1) * AUDIT_PER_PAGE });
+      const pages = Math.max(1, Math.ceil(stats.total / AUDIT_PER_PAGE));
+
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(form)) {
+        if (k === 'types') v.forEach((t) => params.append('type', t));
+        else if (v !== '' && v !== null && !(k === 'sort' && v === 'recent')) params.set(k, String(v));
+      }
+      const withParams = (extra) => {
+        const p = new URLSearchParams(params);
+        for (const [k, v] of Object.entries(extra)) { if (v === null) p.delete(k); else p.set(k, v); }
+        const s = p.toString();
+        return `${auditUrl(guild.id)}${s ? `?${s}` : ''}`;
+      };
+      const base = auditUrl(guild.id);
+      const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+
+      res.render('audit-logs', {
+        guild: guildView(guild),
+        active: 'auditlogs',
+        base,
+        form,
+        types: auditLog.ACTIONS,
+        sorts: { recent: 'Plus récents', old: 'Plus anciens' },
+        rows: rows.map((r) => {
+          const target = auditTarget(guild, r);
+          return {
+            ...r,
+            date: fmtDate(r.created_at),
+            a: auditLog.ACTIONS[r.kind] || auditLog.ACTIONS.other,
+            executorName: r.executor_id ? executorName(guild, r) : null,
+            executorAvatar: r.executor_id ? avatarOf(guild, r.executor_id) : null,
+            executorLink: r.executor_id ? withParams({ by: r.executor_id, page: null }) : null,
+            target,
+            targetLink: target && r.target_id && target.kind !== 'guild' ? withParams({ target: r.target_id, page: null }) : null,
+            extra: auditLog.describeExtra(guild, r),
+            changes: auditLog.describeChanges(guild, r),
+          };
+        }),
+        stats,
+        oldest: oldest ? fmtDate(oldest).split(' ')[0] : null,
+        page,
+        pages,
+        prevUrl: page > 1 ? withParams({ page: String(page - 1) }) : null,
+        nextUrl: page < pages ? withParams({ page: String(page + 1) }) : null,
+        csvUrl: withParams({ format: 'csv', page: null }),
+        filtered: params.toString() !== '',
+        canRead,
+        presets: [
+          { label: '🔨 Sanctions', url: `${base}?type=member_timeout&type=member_kick&type=member_ban&type=member_unban&type=member_prune&type=automod` },
+          { label: '🎭 Rôles des membres', url: `${base}?type=member_role` },
+          { label: '🗑️ Messages supprimés', url: `${base}?type=message_delete&type=message_bulk_delete` },
+          { label: '#️⃣ Salons et fils', url: `${base}?type=channel_create&type=channel_update&type=channel_delete&type=channel_overwrite&type=thread&type=thread_delete` },
+          { label: '🛡️ Rôles du serveur', url: `${base}?type=role_create&type=role_update&type=role_delete` },
+          { label: '🤖 Actions des bots', url: `${base}?origin=bot` },
+          { label: '👤 Actions humaines', url: `${base}?origin=human` },
+          { label: '📅 Aujourd’hui', url: `${base}?from=${today}&to=${today}` },
+        ],
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Relit tout ce que Discord garde encore (45 jours) pour combler d'éventuels trous
+  app.post('/guild/:guildId/audit/sync', requireLogin, strictLimiter, requireGuildAdmin, async (req, res) => {
+    const guild = req.guild;
+    if (!auditLog.canRead(guild)) {
+      setFlash(req, 'error', 'Aiby n’a pas la permission « Voir les logs du serveur ».');
+      return res.redirect(auditUrl(guild.id));
+    }
+    try {
+      const { added } = await auditLog.sync(guild, { full: true });
+      setFlash(req, 'success', added ? `${added} entrée(s) récupérée(s) depuis Discord.` : 'Tout était déjà à jour.');
+    } catch (err) {
+      console.error('[auditLog] synchro :', err.message);
+      setFlash(req, 'error', 'Discord n’a pas répondu. Réessaie dans un instant.');
+    }
+    res.redirect(auditUrl(guild.id));
   });
 
   // ---------- Boutique (administration) ----------

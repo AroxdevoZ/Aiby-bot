@@ -81,7 +81,7 @@ async function start(guildId) {
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessageReactions,
-      GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates,
+      GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildModeration,
     ],
     partials: [Partials.GuildMember, Partials.Message, Partials.Channel, Partials.Reaction, Partials.User],
   });

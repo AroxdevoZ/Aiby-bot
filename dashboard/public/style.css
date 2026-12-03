@@ -467,6 +467,12 @@ table.logs { width: 100%; border-collapse: collapse; font-size: .85rem; }
 .t-admin_add, .t-admin_remove, .t-admin_set, .t-reset { background: var(--accent-soft); color: var(--accent2); border-color: rgba(77, 107, 254, .25); }
 .t-purchase, .t-refund, .t-deliver { background: rgba(233, 180, 76, .08); color: var(--warn); border-color: rgba(233, 180, 76, .22); }
 .row-actions { display: flex; gap: 4px; justify-content: flex-end; }
+.a-ok { background: rgba(52, 195, 143, .08); color: var(--ok); border-color: rgba(52, 195, 143, .22); }
+.a-danger { background: rgba(240, 106, 122, .08); color: var(--danger); border-color: rgba(240, 106, 122, .22); }
+.a-accent { background: var(--accent-soft); color: var(--accent2); border-color: rgba(77, 107, 254, .25); }
+.changes { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: .8rem; }
+.changes li { overflow-wrap: anywhere; }
+.who-cell.target-channel, .who-cell.target-role { color: #8ab4ff; }
 .pager { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); }
 
 /* ---------- Boutique publique ---------- */

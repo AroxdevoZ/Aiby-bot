@@ -1,0 +1,180 @@
+<%- include('partials/guild-head', { title: 'Logs du serveur', guild, active }) %>
+<%
+  const n = (v) => Number(v || 0).toLocaleString('fr-FR');
+  const groups = {};
+  Object.entries(types).forEach(([key, t]) => { (groups[t.group] = groups[t.group] || []).push([key, t]); });
+%>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('shield') %></span>
+    <h1>Logs du serveur</h1>
+    <p class="muted">Le journal d’audit de Discord (rôles, salons, sanctions, messages supprimés…), gardé 1 an au lieu de 45 jours.<% if (oldest) { %> Plus ancienne entrée : <%= oldest %>.<% } %></p>
+  </div>
+  <% if (canRead) { %>
+    <form method="post" action="<%= base %>/sync" class="inline">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="btn ghost" type="submit" title="Relit les 45 derniers jours chez Discord"><%- icon('reset') %> Synchroniser</button>
+    </form>
+  <% } %>
+</div>
+
+<% if (!canRead) { %>
+  <div class="alert warning">Aiby n’a pas la permission « Voir les logs du serveur » : il ne peut pas lire le journal. Ajoute-la à son rôle dans les paramètres du serveur. Les entrées déjà enregistrées restent visibles ci-dessous.</div>
+<% } %>
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+
+<!-- Recherche -->
+<form method="get" action="<%= base %>" class="panel settings log-search" id="log-search">
+  <div class="presets">
+    <% presets.forEach(p => { %><a class="chip-link" href="<%= p.url %>"><%= p.label %></a><% }) %>
+  </div>
+
+  <div class="search-grid">
+    <label class="field">
+      <span class="lbl">Cible</span>
+      <input type="text" name="target" value="<%= form.target %>" placeholder="Membre, #salon, @rôle ou ID">
+    </label>
+    <label class="field">
+      <span class="lbl">Fait par</span>
+      <input type="text" name="by" value="<%= form.by %>" placeholder="Pseudo, mention ou ID">
+    </label>
+    <label class="field">
+      <span class="lbl">Texte</span>
+      <input type="text" name="text" value="<%= form.text %>" placeholder="Nom, raison, détail…">
+    </label>
+    <label class="field">
+      <span class="lbl">Origine</span>
+      <select name="origin">
+        <option value="">Tout</option>
+        <option value="human" <%= form.origin === 'human' ? 'selected' : '' %>>Membres (humains)</option>
+        <option value="bot" <%= form.origin === 'bot' ? 'selected' : '' %>>Bots</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="lbl">Raison</span>
+      <select name="reason">
+        <option value="">Toutes</option>
+        <option value="with" <%= form.reason === 'with' ? 'selected' : '' %>>Avec une raison</option>
+        <option value="without" <%= form.reason === 'without' ? 'selected' : '' %>>Sans raison</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="lbl">Du</span>
+      <input type="date" name="from" value="<%= form.from %>">
+    </label>
+    <label class="field">
+      <span class="lbl">Au</span>
+      <input type="date" name="to" value="<%= form.to %>">
+    </label>
+    <label class="field">
+      <span class="lbl">Tri</span>
+      <select name="sort">
+        <% Object.entries(sorts).forEach(([k, l]) => { %>
+          <option value="<%= k %>" <%= form.sort === k ? 'selected' : '' %>><%= l %></option>
+        <% }) %>
+      </select>
+    </label>
+  </div>
+
+  <div class="field">
+    <span class="lbl">Actions <span class="hint">(aucune cochée = toutes)</span></span>
+    <div class="type-groups">
+      <% Object.entries(groups).forEach(([group, list]) => { %>
+        <div class="type-group">
+          <span class="tiny muted"><%= group %></span>
+          <div class="chips-check">
+            <% list.forEach(([key, t]) => { %>
+              <label class="check-chip">
+                <input type="checkbox" name="type" value="<%= key %>" <%= form.types.includes(key) ? 'checked' : '' %>>
+                <span><%= t.label %></span>
+              </label>
+            <% }) %>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn primary" type="submit"><%- icon('search') %> Rechercher</button>
+    <% if (filtered) { %><a class="btn ghost" href="<%= base %>">Effacer les filtres</a><% } %>
+    <a class="btn ghost" href="<%= csvUrl %>"><%- icon('download') %> Exporter en CSV</a>
+    <span class="hint">Clique sur un auteur ou une cible pour voir tout son historique.</span>
+  </div>
+</form>
+
+<!-- Résumé -->
+<div class="log-stats">
+  <div class="stat"><span class="tiny muted">Résultats</span><strong><%= n(stats.total) %></strong></div>
+  <div class="stat"><span class="tiny muted">Auteurs différents</span><strong><%= n(stats.executors) %></strong></div>
+  <div class="stat"><span class="tiny muted">Cibles différentes</span><strong><%= n(stats.targets) %></strong></div>
+  <div class="stat"><span class="tiny muted">Sanctions</span><strong class="<%= stats.sanctions ? 'minus' : '' %>"><%= n(stats.sanctions) %></strong></div>
+</div>
+
+<!-- Résultats -->
+<section class="panel log-panel">
+  <% if (!rows.length) { %>
+    <p class="muted">Aucune entrée ne correspond à cette recherche.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="logs">
+        <thead>
+          <tr><th>Date</th><th>Action</th><th>Fait par</th><th>Cible</th><th>Détails</th><th>Raison</th></tr>
+        </thead>
+        <tbody>
+          <% rows.forEach(r => { %>
+            <tr>
+              <td class="nowrap tiny"><%= r.date %></td>
+              <td class="nowrap"><span class="type-tag a-<%= r.a.tone || 'neutral' %>"><%- icon(r.a.icon) %> <%= r.a.label %></span></td>
+              <td class="nowrap tiny">
+                <% if (r.executorName) { %>
+                  <a class="who-cell" href="<%= r.executorLink %>" title="Voir tout ce qu’a fait ce membre">
+                    <% if (r.executorAvatar) { %><img src="<%= r.executorAvatar %>" alt=""><% } else { %><span class="ph small"><%= r.executorName.charAt(0) %></span><% } %>
+                    <% if (r.executor_bot) { %><%- icon('bot') %><% } %><span><%= r.executorName %></span>
+                  </a>
+                <% } else { %><span class="muted">Discord</span><% } %>
+              </td>
+              <td class="nowrap tiny">
+                <% if (!r.target) { %>
+                  <span class="muted">—</span>
+                <% } else if (r.targetLink) { %>
+                  <a class="who-cell target-<%= r.target.kind %>" href="<%= r.targetLink %>" title="Voir tout l’historique de cette cible">
+                    <% if (r.target.kind === 'user') { %>
+                      <% if (r.target.avatar) { %><img src="<%= r.target.avatar %>" alt=""><% } else { %><span class="ph small"><%= r.target.name.charAt(0) %></span><% } %>
+                    <% } %>
+                    <span><%= r.target.name %></span>
+                  </a>
+                  <% if (r.target.gone) { %><span class="tiny muted">(supprimé)</span><% } %>
+                <% } else { %>
+                  <span><%= r.target.name %></span>
+                <% } %>
+              </td>
+              <td class="details">
+                <% if (r.extra.length) { %><span class="tiny muted"><%= r.extra.join(' · ') %></span><% } %>
+                <% if (r.changes.length) { %>
+                  <ul class="changes">
+                    <% r.changes.slice(0, 6).forEach(c => { %><li><span class="muted"><%= c.label %> :</span> <%= c.text %></li><% }) %>
+                    <% if (r.changes.length > 6) { %><li class="muted">+ <%= r.changes.length - 6 %> autre(s) changement(s)</li><% } %>
+                  </ul>
+                <% } %>
+              </td>
+              <td class="tiny"><% if (r.reason) { %><%= r.reason %><% } else { %><span class="muted">—</span><% } %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <% if (prevUrl) { %><a class="btn ghost" href="<%= prevUrl %>"><%- icon('chevron-left') %> Précédent</a><% } else { %><span></span><% } %>
+      <span class="tiny muted">Page <%= page %> / <%= pages %></span>
+      <% if (nextUrl) { %><a class="btn ghost" href="<%= nextUrl %>">Suivant <%- icon('chevron-right') %></a><% } else { %><span></span><% } %>
+    </div>
+  <% } %>
+</section>
+
+<script src="/static/audit-logs.js" defer></script>
+<%- include('partials/guild-foot') %>
