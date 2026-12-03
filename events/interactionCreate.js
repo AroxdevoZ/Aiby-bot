@@ -1,5 +1,6 @@
 const { Events, MessageFlags } = require('discord.js');
 const { handleReactionRoleComponent } = require('../modules/reactionRoles');
+const { handleShopInteraction } = require('../modules/shopDiscord');
 
 module.exports = {
   name: Events.InteractionCreate,
@@ -16,6 +17,12 @@ module.exports = {
       if (interaction.isAutocomplete()) {
         const command = interaction.client.commands.get(interaction.commandName);
         if (command?.autocomplete) await command.autocomplete(interaction);
+        return;
+      }
+
+      // Menus et boutons de la boutique
+      if ((interaction.isStringSelectMenu() || interaction.isButton()) && interaction.customId.startsWith('shop:')) {
+        await handleShopInteraction(interaction);
         return;
       }
 

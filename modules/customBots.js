@@ -17,7 +17,7 @@ const ACTIVITY_TYPES = ['Playing', 'Listening', 'Watching', 'Competing'];
 const INVITE_PERMS = new PermissionsBitField([
   PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks,
   PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AddReactions,
-  PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ManageRoles,
+  PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ViewAuditLog,
 ]).bitfield.toString();
 
 const clients = new Map(); // guildId -> Client

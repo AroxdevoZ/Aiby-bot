@@ -1,0 +1,282 @@
+<%- include('partials/guild-head', { title: 'Coins', guild, active }) %>
+
+<div class="page-head">
+  <div>
+    <h1>🪙 Coins</h1>
+    <p class="muted">Les membres gagnent des <%= cfg.currency.name %> en écrivant et en vocal, puis les dépensent dans la <a class="link" href="<%= shopAdmin %>">boutique</a>.</p>
+  </div>
+  <span class="badge <%= cfg.enabled ? 'on' : 'off' %>"><%= cfg.enabled ? 'Activé' : 'Désactivé' %></span>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+
+<div class="cols">
+  <form method="post" action="<%= base %>" id="economy-form" class="settings" data-logo="<%= base %>/logo">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+
+    <!-- Activation -->
+    <section class="panel">
+      <header>
+        <h2>Général</h2>
+        <p>Les commandes <code>/solde</code> et <code>/boutique</code> ne répondent que si le module est activé. Les admins gèrent les soldes avec <code>/coins</code>.</p>
+      </header>
+      <label class="toggle">
+        <input type="checkbox" name="enabled" <%= cfg.enabled ? 'checked' : '' %>>
+        <span class="slider"></span>
+        <span>Activer les coins</span>
+      </label>
+    </section>
+
+    <!-- Monnaie -->
+    <section class="panel">
+      <header>
+        <h2>Monnaie</h2>
+        <p>Le nom et le logo affichés sur Discord et dans la boutique.</p>
+      </header>
+      <div class="fields">
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Nom</span>
+            <input type="text" name="currencyName" id="currency-name" maxlength="32" required value="<%= cfg.currency.name %>" placeholder="Coins">
+            <span class="hint">Ex. : Otakoins, Yens, Gemmes…</span>
+          </label>
+          <label class="field">
+            <span class="lbl">Emoji sur Discord</span>
+            <input type="text" name="currencyEmoji" id="currency-emoji" maxlength="64" value="<%= cfg.currency.emoji %>" placeholder="🪙">
+            <span class="hint">Un emoji simple, ou un emoji du serveur au format <code>&lt;:nom:id&gt;</code> (tape <code>\:nom:</code> sur Discord pour l’obtenir). Vide = aucun.</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <span class="lbl">Logo</span>
+          <div class="logo-row">
+            <div class="coin-logo big" id="logo-box">
+              <img id="logo-img" alt="" <% if (logo) { %>src="<%= logo %>"<% } else { %>hidden<% } %>>
+              <span id="logo-ph" <%= logo ? 'hidden' : '' %>>🪙</span>
+            </div>
+            <div class="fields">
+              <div class="actions">
+                <button class="btn ghost" type="button" id="logo-upload">Changer le logo</button>
+                <button class="btn ghost" type="button" id="logo-remove" <%= logo ? '' : 'hidden' %>>Retirer</button>
+              </div>
+              <span class="hint">PNG, JPG ou WebP, 5 Mo max. L’image est recadrée en carré (256 × 256). Utilisé dans la boutique et sur <code>/solde</code>.</span>
+              <p class="tiny" id="logo-status"></p>
+            </div>
+          </div>
+          <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp" hidden>
+        </div>
+      </div>
+    </section>
+
+    <!-- Gains -->
+    <section class="panel">
+      <header>
+        <h2>Gagner des coins en écrivant</h2>
+        <p>Chaque message rapporte un montant au hasard, au plus une fois par délai anti-spam.</p>
+      </header>
+      <div class="fields">
+        <label class="toggle">
+          <input type="checkbox" name="textEnabled" <%= cfg.text.enabled ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Gagner des coins en écrivant</span>
+        </label>
+        <div class="grid-4">
+          <label class="field">
+            <span class="lbl">Gain min</span>
+            <input type="number" name="textMin" min="0" max="10000" value="<%= cfg.text.min %>">
+          </label>
+          <label class="field">
+            <span class="lbl">Gain max</span>
+            <input type="number" name="textMax" min="0" max="10000" value="<%= cfg.text.max %>">
+          </label>
+          <label class="field">
+            <span class="lbl">Délai anti-spam</span>
+            <input type="number" name="cooldownValue" id="cooldown-value" min="0" step="1" value="<%= cooldown.value %>">
+          </label>
+          <label class="field">
+            <span class="lbl">Unité</span>
+            <select name="cooldownUnit" id="cooldown-unit">
+              <option value="s" <%= cooldown.unit === 's' ? 'selected' : '' %>>secondes</option>
+              <option value="m" <%= cooldown.unit === 'm' ? 'selected' : '' %>>minutes</option>
+              <option value="h" <%= cooldown.unit === 'h' ? 'selected' : '' %>>heures</option>
+            </select>
+          </label>
+        </div>
+        <span class="hint" id="cooldown-hint" data-max="<%= maxCooldown %>"></span>
+      </div>
+    </section>
+
+    <!-- Vocal -->
+    <section class="panel">
+      <header>
+        <h2>Gagner des coins en vocal</h2>
+        <p>Un montant fixe toutes les X minutes passées dans un salon vocal.</p>
+      </header>
+      <div class="fields">
+        <label class="toggle">
+          <input type="checkbox" name="voiceEnabled" <%= cfg.voice.enabled ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Gagner des coins en vocal</span>
+        </label>
+        <div class="grid-2 narrow-2">
+          <label class="field">
+            <span class="lbl">Coins gagnés</span>
+            <input type="number" name="voiceAmount" min="1" max="10000" value="<%= cfg.voice.amount %>">
+          </label>
+          <label class="field">
+            <span class="lbl">Toutes les (minutes)</span>
+            <input type="number" name="voiceEvery" min="1" max="60" value="<%= cfg.voice.every %>">
+          </label>
+        </div>
+        <span class="hint">Exemple : 5 coins toutes les 5 minutes. Seules les minutes qui remplissent les conditions ci-dessous comptent.</span>
+        <label class="toggle">
+          <input type="checkbox" name="voiceNeedCompany" <%= cfg.voice.needCompany ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Seulement si au moins une autre personne est dans le salon</span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" name="voiceIgnoreMuted" <%= cfg.voice.ignoreMuted ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Pas de coins pour les membres en muet ou en sourdine</span>
+        </label>
+        <span class="hint">Le salon AFK du serveur ne rapporte jamais de coins. Les rôles et salons exclus ci-dessous s'appliquent aussi au vocal.</span>
+      </div>
+    </section>
+
+    <!-- Messages supprimés -->
+    <section class="panel">
+      <header>
+        <h2>Messages supprimés</h2>
+        <p>Retire des coins à l’auteur d’un message quand ce message est supprimé.</p>
+      </header>
+      <div class="fields">
+        <label class="toggle">
+          <input type="checkbox" name="deletePenaltyEnabled" <%= cfg.deletePenalty.enabled ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Perdre des coins quand un message est supprimé</span>
+        </label>
+        <div class="grid-2 narrow-2">
+          <label class="field">
+            <span class="lbl">Coins perdus par message</span>
+            <input type="number" name="deletePenaltyAmount" min="1" max="10000" value="<%= cfg.deletePenalty.amount %>">
+          </label>
+        </div>
+        <span class="hint">S’applique aussi aux purges (suppression en masse) et quand le membre supprime lui-même son message, ce qui évite d’écrire puis d’effacer pour gagner des coins. Seuls les messages des 30 derniers jours comptent. Le solde ne descend jamais sous 0.</span>
+      </div>
+    </section>
+
+    <!-- Rôles sans coins -->
+    <section class="panel">
+      <header>
+        <h2>Rôles sans coins</h2>
+        <p>Des rôles qui empêchent (ou au contraire permettent) de gagner des coins.</p>
+      </header>
+      <div class="fields">
+        <div class="choices">
+          <label class="choice">
+            <input type="radio" name="noCoinRolesMode" value="except" <%= cfg.noCoinRoles.mode === 'except' ? 'checked' : '' %>>
+            <strong>Autoriser tous les rôles, sauf…</strong>
+          </label>
+          <label class="choice">
+            <input type="radio" name="noCoinRolesMode" value="only" <%= cfg.noCoinRoles.mode === 'only' ? 'checked' : '' %>>
+            <strong>Refuser tous les rôles, sauf…</strong>
+          </label>
+        </div>
+        <div class="picker-tools"><input type="text" class="picker-filter" data-target="roles-picker" placeholder="Rechercher un rôle…"></div>
+        <div class="picker" id="roles-picker">
+          <% allRoles.forEach(r => { %>
+            <label class="pick">
+              <input type="checkbox" name="noCoinRoleIds" value="<%= r.id %>" <%= cfg.noCoinRoles.ids.includes(r.id) ? 'checked' : '' %>>
+              <span>@<%= r.name %></span>
+            </label>
+          <% }) %>
+        </div>
+      </div>
+    </section>
+
+    <!-- Salons sans coins -->
+    <section class="panel">
+      <header>
+        <h2>Salons sans coins</h2>
+        <p>Choisir une catégorie s'applique à tous ses salons ; un forum s'applique à tous ses posts.</p>
+      </header>
+      <div class="fields">
+        <div class="choices">
+          <label class="choice">
+            <input type="radio" name="noCoinChannelsMode" value="except" <%= cfg.noCoinChannels.mode === 'except' ? 'checked' : '' %>>
+            <strong>Autoriser tous les salons, sauf…</strong>
+          </label>
+          <label class="choice">
+            <input type="radio" name="noCoinChannelsMode" value="only" <%= cfg.noCoinChannels.mode === 'only' ? 'checked' : '' %>>
+            <strong>Refuser tous les salons, sauf…</strong>
+          </label>
+        </div>
+        <div class="picker-tools"><input type="text" class="picker-filter" data-target="channels-picker" placeholder="Rechercher un salon…"></div>
+        <div class="picker" id="channels-picker">
+          <% channels.forEach(c => { %>
+            <label class="pick">
+              <input type="checkbox" name="noCoinChannelIds" value="<%= c.id %>" <%= cfg.noCoinChannels.ids.includes(c.id) ? 'checked' : '' %>>
+              <span><%= c.icon %> <%= c.name %></span>
+            </label>
+          <% }) %>
+        </div>
+      </div>
+    </section>
+
+    <div class="savebar">
+      <button class="btn primary" type="submit">Enregistrer</button>
+      <span class="hint">Le logo est enregistré tout de suite ; le reste, en cliquant ici.</span>
+    </div>
+  </form>
+
+  <aside class="preview-col levels-aside">
+    <div class="panel">
+      <header>
+        <h2>Aperçu</h2>
+        <p>Comment la monnaie apparaît sur Discord.</p>
+      </header>
+      <div class="discord-msg">
+        <div class="who">Aiby <span class="tag">APP</span></div>
+        <div class="embed gold">
+          <div class="embed-title">Porte-monnaie</div>
+          <div class="embed-big"><span>1 250</span> <span id="pv-name"><%= cfg.currency.name %></span> <span id="pv-emoji"><%= cfg.currency.emoji %></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <header>
+        <h2>Les plus riches</h2>
+        <p><%= total %> membre(s) avec un solde · <%= supply.toLocaleString('fr-FR') %> <%= cfg.currency.name %> en circulation.</p>
+      </header>
+      <% if (!top.length) { %>
+        <p class="muted">Personne n'a encore de <%= cfg.currency.name %>.</p>
+      <% } else { %>
+        <ol class="board">
+          <% top.forEach(r => { %>
+            <li>
+              <span class="pos">#<%= r.rank %></span>
+              <% if (r.avatar) { %><img src="<%= r.avatar %>" alt=""><% } else { %><span class="ph small"><%= r.name.charAt(0) %></span><% } %>
+              <span class="who-name"><%= r.name %></span>
+              <span class="lvl"><%= r.balance.toLocaleString('fr-FR') %></span>
+            </li>
+          <% }) %>
+        </ol>
+      <% } %>
+
+      <form method="post" action="<%= base %>/reset" class="reset-form">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <p class="tiny muted">Remettre tous les soldes à zéro (irréversible). Tape <strong>RESET</strong> pour confirmer.</p>
+        <div class="actions">
+          <input type="text" name="confirm" placeholder="RESET" autocomplete="off" class="confirm-input">
+          <button class="btn danger" type="submit">Remettre à zéro</button>
+        </div>
+      </form>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/economy.js" defer></script>
+<%- include('partials/guild-foot') %>

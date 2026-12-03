@@ -19,6 +19,8 @@ const customBots = require('../modules/customBots');
 const rr = require('../modules/reactionRoles');
 const rss = require('../modules/rss');
 const levels = require('../modules/levels');
+const economy = require('../modules/economy');
+const shopDiscord = require('../modules/shopDiscord');
 const { createRankCard } = require('../utils/rankCard');
 const authRouter = require('./auth');
 const MANAGE_MASK = 0x28n;          // Administrateur | Gérer le serveur
@@ -228,7 +230,7 @@ function startDashboard(client) {
 
   // Liste des serveurs que l'utilisateur peut gérer (et où le bot est présent)
   const inviteUrl = () =>
-    `https://discord.com/oauth2/authorize?client_id=${process.env.CLIENT_ID}&scope=bot%20applications.commands&permissions=268561472`;
+    `https://discord.com/oauth2/authorize?client_id=${process.env.CLIENT_ID}&scope=bot%20applications.commands&permissions=268561600`;
 
   app.get('/servers', requireLogin, (req, res) => {
     const guilds = (req.session.guilds || []).map((g) => {
@@ -257,6 +259,9 @@ function startDashboard(client) {
     const feedsOn = feeds.filter((f) => f.enabled).length;
     const lv = levels.loadConfig(guild.id);
     const lvRanked = levels.countRanked(guild.id);
+    const eco = economy.loadConfig(guild.id);
+    const shopItems = economy.listItems(guild.id).length;
+    const shopPending = economy.pendingCount(guild.id);
 
     const modules = [
       {
@@ -298,6 +303,22 @@ function startDashboard(client) {
         summary: `${lvRanked} membre(s) classé(s), ${lv.rewards.list.length} récompense(s)`,
         state: lv.enabled ? 'on' : 'off',
         stateLabel: lv.enabled ? 'Activé' : 'Désactivé',
+      },
+      {
+        icon: '🪙',
+        name: 'Coins',
+        href: `/guild/${guild.id}/economy`,
+        summary: `${eco.currency.name} · ${economy.countRich(guild.id)} membre(s) avec un solde`,
+        state: eco.enabled ? 'on' : 'off',
+        stateLabel: eco.enabled ? 'Activé' : 'Désactivé',
+      },
+      {
+        icon: '🛒',
+        name: 'Boutique',
+        href: `/guild/${guild.id}/shop`,
+        summary: `${shopItems} article(s)${shopPending ? ` · ${shopPending} achat(s) à livrer` : ''}`,
+        state: eco.enabled && eco.shop.enabled ? 'on' : 'off',
+        stateLabel: eco.enabled && eco.shop.enabled ? 'Ouverte' : 'Fermée',
       },
       {
         icon: '📰',
@@ -1208,6 +1229,466 @@ function startDashboard(client) {
     const n = levels.resetGuild(req.guild.id);
     setFlash(req, 'success', `Classement remis à zéro (${n} membre(s)). Les rôles déjà donnés ne sont pas retirés.`);
     res.redirect(levelsUrl(req.guild.id));
+  });
+
+  // ---------- Coins ----------
+  const economyUrl = (guildId) => `/guild/${guildId}/economy`;
+  const shopAdminUrl = (guildId) => `/guild/${guildId}/shop`;
+  const logoSrc = (guildId, cfg) => (economy.hasLogo(guildId) ? `/guild/${guildId}/economy/logo.png?v=${cfg.currency.logoVersion}` : null);
+  const COOLDOWN_UNITS = { s: 1, m: 60, h: 3600 };
+  // 3600 s s'affiche « 1 heure », 90 s reste « 90 secondes »
+  const splitCooldown = (sec) => {
+    if (sec > 0 && sec % 3600 === 0) return { value: sec / 3600, unit: 'h' };
+    if (sec > 0 && sec % 60 === 0) return { value: sec / 60, unit: 'm' };
+    return { value: sec, unit: 's' };
+  };
+  const nameOf = (guild, userId) =>
+    guild.members.cache.get(userId)?.displayName ||
+    client.users.cache.get(userId)?.username ||
+    `Membre parti (${userId})`;
+  const avatarOf = (guild, userId) => guild.members.cache.get(userId)?.displayAvatarURL({ extension: 'png', size: 64 }) || null;
+  const logoUpload = express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '5mb' });
+
+  app.get('/guild/:guildId/economy', requireLogin, requireGuildAdmin, (req, res) => {
+    const guild = req.guild;
+    const cfg = economy.loadConfig(guild.id);
+    const top = economy.leaderboard(guild.id, 25).map((r) => ({
+      ...r, name: nameOf(guild, r.user_id), avatar: avatarOf(guild, r.user_id),
+    }));
+    res.render('economy', {
+      guild: guildView(guild),
+      active: 'economy',
+      base: economyUrl(guild.id),
+      cfg,
+      cooldown: splitCooldown(cfg.text.cooldown),
+      maxCooldown: economy.MAX_COOLDOWN,
+      logo: logoSrc(guild.id, cfg),
+      allRoles: [...guild.roles.cache.values()]
+        .filter((r) => r.id !== guild.id && !r.managed)
+        .sort((a, b) => b.position - a.position)
+        .map((r) => ({ id: r.id, name: r.name })),
+      channels: [...guild.channels.cache.values()]
+        .filter((c) => XP_CHANNEL_TYPES.includes(c.type))
+        .sort((a, b) => a.rawPosition - b.rawPosition || a.type - b.type)
+        .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || '#' })),
+      top,
+      total: economy.countRich(guild.id),
+      supply: economy.totalSupply(guild.id),
+      shopAdmin: shopAdminUrl(guild.id),
+    });
+  });
+
+  app.post('/guild/:guildId/economy', requireLogin, strictLimiter, requireGuildAdmin, (req, res) => {
+    const guild = req.guild;
+    const b = req.body;
+    const back = economyUrl(guild.id);
+    const fail = (text) => { setFlash(req, 'error', text); return res.redirect(back); };
+    const current = economy.loadConfig(guild.id);
+
+    const name = str(b.currencyName);
+    if (!name || name.length > 32 || /[<>@`*_~|\\]/.test(name)) {
+      return fail('Nom de la monnaie invalide : 1 à 32 caractères, sans < > @ ` * _ ~ | \\.');
+    }
+    const emoji = economy.cleanEmoji(str(b.currencyEmoji));
+    if (emoji === null) return fail('Emoji invalide : un emoji simple (🪙) ou un emoji du serveur (<:nom:id>).');
+
+    const unit = COOLDOWN_UNITS[str(b.cooldownUnit)] ? str(b.cooldownUnit) : 's';
+    const value = Number(str(b.cooldownValue));
+    if (!Number.isFinite(value) || value < 0) return fail('Délai anti-spam invalide.');
+    const cooldown = Math.round(value * COOLDOWN_UNITS[unit]);
+    if (cooldown > economy.MAX_COOLDOWN) return fail('Délai anti-spam : 24 heures maximum.');
+
+    const noCoinRoleIds = list(b.noCoinRoleIds).filter((id) => SNOWFLAKE.test(id) && guild.roles.cache.has(id));
+    const noCoinChannelIds = list(b.noCoinChannelIds).filter((id) => SNOWFLAKE.test(id) && guild.channels.cache.has(id));
+
+    const next = economy.normalizeConfig({
+      ...current,
+      enabled: b.enabled === 'on',
+      currency: { ...current.currency, name, emoji },
+      text: { enabled: b.textEnabled === 'on', min: b.textMin, max: b.textMax, cooldown },
+      voice: {
+        enabled: b.voiceEnabled === 'on',
+        amount: b.voiceAmount,
+        every: b.voiceEvery,
+        needCompany: b.voiceNeedCompany === 'on',
+        ignoreMuted: b.voiceIgnoreMuted === 'on',
+      },
+      deletePenalty: { enabled: b.deletePenaltyEnabled === 'on', amount: b.deletePenaltyAmount },
+      noCoinRoles: { mode: b.noCoinRolesMode, ids: noCoinRoleIds },
+      noCoinChannels: { mode: b.noCoinChannelsMode, ids: noCoinChannelIds },
+    });
+    economy.saveConfig(guild.id, next);
+
+    const warnings = [];
+    if (next.noCoinChannels.mode === 'only' && !next.noCoinChannels.ids.length) {
+      warnings.push("Aucun salon n'est autorisé : personne ne gagnera de coins.");
+    }
+    if (next.text.enabled && next.text.max === 0) warnings.push('Le gain maximum est à 0 : écrire ne rapporte rien.');
+    if (next.deletePenalty.enabled && !guild.members.me.permissions.has(PermissionFlagsBits.ViewAuditLog)) {
+      warnings.push("Donne à Aiby la permission « Voir les logs du serveur » pour savoir qui a supprimé les messages dans le journal.");
+    }
+    setFlash(req, warnings.length ? 'warning' : 'success', warnings.length ? `Enregistré, mais : ${warnings.join(' ')}` : 'Modifications enregistrées ✅');
+    res.redirect(back);
+  });
+
+  // Logo de la monnaie
+  app.get('/guild/:guildId/economy/logo.png', requireLogin, requireGuildAdmin, (req, res) => {
+    if (!economy.hasLogo(req.guild.id)) return res.status(404).end();
+    res.set('Cache-Control', 'private, max-age=86400');
+    res.sendFile(economy.logoPath(req.guild.id));
+  });
+
+  app.post('/guild/:guildId/economy/logo', requireLogin, strictLimiter, requireGuildAdmin, logoUpload, async (req, res) => {
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).json({ error: 'Image manquante ou format non supporté (PNG, JPG ou WebP).' });
+    }
+    try {
+      await economy.saveLogo(req.guild.id, req.body);
+      res.json({ ok: true, url: logoSrc(req.guild.id, economy.loadConfig(req.guild.id)) });
+    } catch (err) {
+      console.error('[dashboard logo]', err.message);
+      res.status(400).json({ error: 'Image illisible ou dimensions invalides (32 px minimum).' });
+    }
+  });
+
+  app.post('/guild/:guildId/economy/logo/delete', requireLogin, strictLimiter, requireGuildAdmin, (req, res) => {
+    economy.deleteLogo(req.guild.id);
+    res.json({ ok: true });
+  });
+
+  app.post('/guild/:guildId/economy/reset', requireLogin, strictLimiter, requireGuildAdmin, (req, res) => {
+    if (str(req.body.confirm).toUpperCase() !== 'RESET') {
+      setFlash(req, 'error', 'Tape RESET dans le champ pour confirmer la remise à zéro.');
+      return res.redirect(economyUrl(req.guild.id));
+    }
+    const n = economy.resetGuild(req.guild.id, req.session.user.id);
+    setFlash(req, 'success', `Tous les soldes ont été remis à zéro (${n} membre(s)).`);
+    res.redirect(economyUrl(req.guild.id));
+  });
+
+  // ---------- Journal des coins et de la boutique ----------
+  const logsUrl = (guildId) => `/guild/${guildId}/economy/logs`;
+  const LOGS_PER_PAGE = 50;
+  const PURCHASE_STATUSES = ['pending', 'done', 'refunded'];
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+  // Nom ou ID (ou mention) -> liste d'identifiants de membres
+  async function findUserIds(guild, raw) {
+    const q = raw.replace(/^<@!?(\d{17,20})>$/, '$1').trim();
+    if (SNOWFLAKE.test(q)) return [q];
+    const low = q.toLowerCase();
+    const ids = new Set();
+    const fetched = await guild.members.fetch({ query: q, limit: 50 }).catch(() => null);
+    fetched?.forEach((m) => ids.add(m.id));
+    const match = (...names) => names.some((n) => n && n.toLowerCase().includes(low));
+    guild.members.cache.forEach((m) => { if (match(m.displayName, m.user.username, m.user.globalName)) ids.add(m.id); });
+    client.users.cache.forEach((u) => { if (match(u.username, u.globalName)) ids.add(u.id); }); // membres partis
+    return [...ids].slice(0, 300);
+  }
+
+  // Lit les filtres de l'URL ; renvoie aussi les valeurs à réafficher dans le formulaire
+  async function logFilters(guild, query) {
+    const q = (k, max = 100) => (typeof query[k] === 'string' ? query[k].trim().slice(0, max) : '');
+    const num = (k) => {
+      const v = q(k, 12);
+      if (!v) return null;
+      const n = Number(v);
+      return Number.isInteger(n) && n >= 0 ? n : null;
+    };
+    const day = (k) => {
+      const v = q(k, 10);
+      if (!DATE_RE.test(v)) return null;
+      const t = new Date(`${v}T00:00:00`).getTime();
+      return Number.isFinite(t) ? Math.floor(t / 1000) : null;
+    };
+    const form = {
+      member: q('member'),
+      by: q('by'),
+      item: q('item', 60),
+      actor: ['system', 'staff', 'self'].includes(q('actor')) ? q('actor') : '',
+      types: list(query.type).filter((t) => economy.LOG_TYPES[t]),
+      from: DATE_RE.test(q('from')) ? q('from') : '',
+      to: DATE_RE.test(q('to')) ? q('to') : '',
+      min: num('min'),
+      max: num('max'),
+      status: PURCHASE_STATUSES.includes(q('status')) ? q('status') : '',
+      sort: economy.LOG_SORTS[q('sort')] ? q('sort') : 'recent',
+    };
+    const filters = {
+      types: form.types, item: form.item || null, actor: form.actor || null,
+      from: day('from'), to: day('to') !== null ? day('to') + 86400 : null, // « au » inclut toute la journée
+      min: form.min, max: form.max, status: form.status || null, sort: form.sort,
+    };
+    if (form.member) filters.userIds = await findUserIds(guild, form.member);
+    if (form.by) filters.actorIds = await findUserIds(guild, form.by);
+    return { form, filters };
+  }
+
+  const fmtDate = (s) => new Date(s * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'medium' });
+
+  app.get('/guild/:guildId/economy/logs', requireLogin, requireGuildAdmin, async (req, res, next) => {
+    try {
+      const guild = req.guild;
+      const cfg = economy.loadConfig(guild.id);
+      const { form, filters } = await logFilters(guild, req.query);
+
+      // Export CSV (10 000 lignes max, mêmes filtres)
+      if (req.query.format === 'csv') {
+        const { rows } = economy.searchLogs(guild.id, filters, { limit: 10000 });
+        // Un tableur exécute les cellules qui commencent par = + - @ : on les neutralise
+        const cell = (v) => {
+          let s = v === null || v === undefined ? '' : String(v);
+          if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+          return `"${s.replace(/"/g, '""')}"`;
+        };
+        const lines = [['Date', 'Type', 'Membre', 'ID membre', 'Montant', 'Solde après', 'Article', 'Statut achat', 'Fait par', 'Note']];
+        for (const r of rows) {
+          lines.push([
+            cell(fmtDate(r.created_at)), cell(economy.LOG_TYPES[r.type]?.label || r.type),
+            cell(r.user_id ? nameOf(guild, r.user_id) : ''), cell(r.user_id || ''), r.amount, r.balance_after ?? '',
+            cell(r.item_name || ''), cell({ done: 'Livré', pending: 'À livrer', refunded: 'Remboursé' }[r.purchase_status] || ''), cell(r.actor_id ? (r.actor_id === r.user_id ? `${nameOf(guild, r.actor_id)} (lui-même)` : nameOf(guild, r.actor_id)) : 'Automatique'), cell(r.note || ''),
+          ]);
+        }
+        res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="journal-coins-${guild.id}.csv"` });
+        return res.send('﻿' + lines.map((l) => l.join(';')).join('\r\n'));
+      }
+
+      const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1));
+      const { rows, stats } = economy.searchLogs(guild.id, filters, { limit: LOGS_PER_PAGE, offset: (page - 1) * LOGS_PER_PAGE });
+      const pages = Math.max(1, Math.ceil(stats.total / LOGS_PER_PAGE));
+
+      // URL de la même recherche, avec d'autres paramètres
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(form)) {
+        if (k === 'types') v.forEach((t) => params.append('type', t));
+        else if (v !== '' && v !== null && !(k === 'sort' && v === 'recent')) params.set(k, String(v));
+      }
+      const withParams = (extra) => {
+        const p = new URLSearchParams(params);
+        for (const [k, v] of Object.entries(extra)) { if (v === null) p.delete(k); else p.set(k, v); }
+        const s = p.toString();
+        return `${logsUrl(guild.id)}${s ? `?${s}` : ''}`;
+      };
+
+      const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }); // AAAA-MM-JJ
+      res.render('economy-logs', {
+        guild: guildView(guild),
+        active: 'ecologs',
+        base: logsUrl(guild.id),
+        cfg,
+        form,
+        types: economy.LOG_TYPES,
+        sorts: { recent: 'Plus récents', old: 'Plus anciens', big: 'Plus gros montants' },
+        rows: rows.map((r) => ({
+          ...r,
+          date: fmtDate(r.created_at),
+          t: economy.LOG_TYPES[r.type] || { label: r.type, icon: '•' },
+          userName: r.user_id ? nameOf(guild, r.user_id) : null,
+          avatar: r.user_id ? avatarOf(guild, r.user_id) : null,
+          actorName: r.actor_id ? nameOf(guild, r.actor_id) : null,
+          actorSelf: Boolean(r.actor_id && r.actor_id === r.user_id),
+          actorAvatar: r.actor_id && r.actor_id !== r.user_id ? avatarOf(guild, r.actor_id) : null,
+          actorLink: r.actor_id && r.actor_id !== r.user_id ? withParams({ by: r.actor_id, page: null }) : null,
+          memberLink: r.user_id ? withParams({ member: r.user_id, page: null }) : null,
+        })),
+        stats,
+        page,
+        pages,
+        prevUrl: page > 1 ? withParams({ page: String(page - 1) }) : null,
+        nextUrl: page < pages ? withParams({ page: String(page + 1) }) : null,
+        csvUrl: withParams({ format: 'csv', page: null }),
+        current: req.originalUrl,
+        filtered: params.toString() !== '',
+        presets: [
+          { label: '⏳ Achats à livrer', url: `${logsUrl(guild.id)}?type=purchase&status=pending&sort=old` },
+          { label: '🛒 Boutique', url: `${logsUrl(guild.id)}?type=purchase&type=refund&type=deliver` },
+          { label: '🛡️ Actions du staff', url: `${logsUrl(guild.id)}?actor=staff` },
+          { label: '🧹 Supprimés par un modérateur', url: `${logsUrl(guild.id)}?type=delete_penalty&actor=staff` },
+          { label: '🗑️ Messages supprimés', url: `${logsUrl(guild.id)}?type=delete_penalty` },
+          { label: '📅 Aujourd’hui', url: `${logsUrl(guild.id)}?from=${today}&to=${today}` },
+        ],
+        shopAdmin: shopAdminUrl(guild.id),
+        auditMissing: cfg.deletePenalty.enabled && !guild.members.me.permissions.has(PermissionFlagsBits.ViewAuditLog),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---------- Boutique (administration) ----------
+  const shopRoles = (guild, member) =>
+    [...guild.roles.cache.values()]
+      .filter((r) => !rr.checkRoleAssignable(guild, r, member))
+      .sort((a, b) => b.position - a.position)
+      .map((r) => ({ id: r.id, name: r.name }));
+
+  function loadItem(req, res, next) {
+    const item = economy.getItem(req.guild.id, req.params.itemId);
+    if (!item) return res.status(404).render('error', { message: 'Article introuvable.' });
+    req.item = item;
+    next();
+  }
+
+  // Lit et vérifie un article envoyé par le formulaire
+  function itemFromBody(req, existing = null) {
+    const b = req.body;
+    const parsed = economy.parseItem({
+      name: b.name, description: b.description, emoji: str(b.emoji), price: str(b.price),
+      stock: str(b.stock), perUser: str(b.perUser), roleId: str(b.roleId), enabled: b.enabled === 'on',
+    });
+    if (!parsed.ok) return parsed;
+    const roleId = parsed.item.role_id;
+    if (str(b.roleId) && !roleId) return { ok: false, reason: 'Rôle invalide.' };
+    if (roleId) {
+      const role = req.guild.roles.cache.get(roleId);
+      if (!role) return { ok: false, reason: 'Ce rôle n’existe plus.' };
+      // Un rôle déjà enregistré reste accepté tel quel, un nouveau est vérifié
+      const problem = rr.checkRoleAssignable(req.guild, role, req.member);
+      if (problem && existing?.role_id !== roleId) return { ok: false, reason: `@${role.name} : ${problem}` };
+    }
+    return parsed;
+  }
+
+  app.get('/guild/:guildId/shop', requireLogin, requireGuildAdmin, (req, res) => {
+    const guild = req.guild;
+    const cfg = economy.loadConfig(guild.id);
+    const items = economy.listItems(guild.id).map((it) => {
+      const role = it.role_id ? guild.roles.cache.get(it.role_id) : null;
+      return {
+        ...it,
+        roleName: role?.name || null,
+        problem: it.role_id ? (role ? rr.checkRoleAssignable(guild, role) : 'Ce rôle a été supprimé du serveur.') : null,
+      };
+    });
+    const purchases = economy.pendingPurchases(guild.id, 40).map((p) => ({
+      ...p, name: nameOf(guild, p.user_id), date: new Date(p.created_at * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }),
+    }));
+    res.render('shop-admin', {
+      guild: guildView(guild),
+      active: 'shop',
+      base: shopAdminUrl(guild.id),
+      cfg,
+      logo: logoSrc(guild.id, cfg),
+      items,
+      maxItems: economy.MAX_ITEMS,
+      roles: shopRoles(guild, req.member),
+      textChannels: textChannels(guild),
+      purchases,
+      pending: economy.pendingCount(guild.id),
+      panelUrl: cfg.shop.panel.messageId && cfg.shop.panel.channelId
+        ? `https://discord.com/channels/${guild.id}/${cfg.shop.panel.channelId}/${cfg.shop.panel.messageId}`
+        : null,
+      economyUrl: economyUrl(guild.id),
+      logsUrl: logsUrl(guild.id),
+    });
+  });
+
+  app.post('/guild/:guildId/shop', requireLogin, strictLimiter, requireGuildAdmin, async (req, res) => {
+    const guild = req.guild;
+    const b = req.body;
+    const back = shopAdminUrl(guild.id);
+    const fail = (text) => { setFlash(req, 'error', text); return res.redirect(back); };
+    const current = economy.loadConfig(guild.id);
+
+    const title = str(b.shopTitle);
+    const description = str(b.shopDescription);
+    if (!title || title.length > 60) return fail('Le titre doit faire entre 1 et 60 caractères.');
+    if (description.length > 500) return fail('La description est limitée à 500 caractères.');
+    let logChannel = null;
+    const logChannelId = str(b.logChannelId);
+    if (logChannelId) {
+      logChannel = SNOWFLAKE.test(logChannelId) ? guild.channels.cache.get(logChannelId) : null;
+      if (!logChannel || logChannel.type !== ChannelType.GuildText) return fail('Salon des achats invalide.');
+    }
+
+    const next = economy.normalizeConfig({
+      ...current,
+      shop: { ...current.shop, enabled: b.shopEnabled === 'on', title, description, logChannelId: logChannel?.id ?? null },
+    });
+    economy.saveConfig(guild.id, next);
+
+    const warnings = [];
+    if (next.shop.enabled && !next.enabled) warnings.push('le module Coins est désactivé, la boutique restera fermée tant qu’il ne l’est pas.');
+    if (logChannel && !logChannel.permissionsFor(guild.members.me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+      warnings.push("Aiby ne peut pas écrire dans le salon des achats.");
+    }
+    const panel = await shopDiscord.refreshPanel(guild);
+    if (!panel.ok) warnings.push(`le panneau Discord n’a pas pu être mis à jour (${panel.reason}).`);
+    setFlash(req, warnings.length ? 'warning' : 'success', warnings.length ? `Enregistré, mais ${warnings.join(' ')}` : 'Modifications enregistrées ✅');
+    res.redirect(back);
+  });
+
+  app.post('/guild/:guildId/shop/items/new', requireLogin, writeLimiter, requireGuildAdmin, (req, res) => {
+    const back = shopAdminUrl(req.guild.id);
+    const parsed = itemFromBody(req);
+    if (!parsed.ok) { setFlash(req, 'error', parsed.reason); return res.redirect(back); }
+    const result = economy.createItem(req.guild.id, parsed.item);
+    if (result.ok) shopDiscord.refreshPanel(req.guild).catch(() => {});
+    setFlash(req, result.ok ? 'success' : 'error', result.ok ? 'Article ajouté ✅' : result.reason);
+    res.redirect(result.ok ? `${back}#item-${result.id}` : back);
+  });
+
+  app.post('/guild/:guildId/shop/items/:itemId', requireLogin, writeLimiter, requireGuildAdmin, loadItem, (req, res) => {
+    const back = shopAdminUrl(req.guild.id);
+    const parsed = itemFromBody(req, req.item);
+    if (!parsed.ok) { setFlash(req, 'error', parsed.reason); return res.redirect(`${back}#item-${req.item.id}`); }
+    economy.updateItem(req.guild.id, req.item.id, parsed.item);
+    shopDiscord.refreshPanel(req.guild).catch(() => {});
+    setFlash(req, 'success', `« ${parsed.item.name} » enregistré ✅`);
+    res.redirect(`${back}#item-${req.item.id}`);
+  });
+
+  app.post('/guild/:guildId/shop/items/:itemId/delete', requireLogin, writeLimiter, requireGuildAdmin, loadItem, (req, res) => {
+    economy.deleteItem(req.guild.id, req.item.id);
+    shopDiscord.refreshPanel(req.guild).catch(() => {});
+    setFlash(req, 'success', `« ${req.item.name} » supprimé. L’historique des achats est conservé.`);
+    res.redirect(shopAdminUrl(req.guild.id));
+  });
+
+  // Panneau public sur Discord (bouton « Ouvrir la boutique »)
+  app.post('/guild/:guildId/shop/panel', requireLogin, strictLimiter, requireGuildAdmin, async (req, res, next) => {
+    try {
+      const back = shopAdminUrl(req.guild.id);
+      const channelId = str(req.body.panelChannelId);
+      const channel = SNOWFLAKE.test(channelId) ? req.guild.channels.cache.get(channelId) : null;
+      if (!channel || channel.type !== ChannelType.GuildText) { setFlash(req, 'error', 'Choisis un salon pour le panneau.'); return res.redirect(back); }
+      const result = await shopDiscord.publishPanel(req.guild, channel.id);
+      setFlash(req, result.ok ? 'success' : 'error', result.ok ? `Panneau publié dans #${channel.name} ✅` : result.reason);
+      res.redirect(back);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/guild/:guildId/shop/panel/delete', requireLogin, strictLimiter, requireGuildAdmin, async (req, res, next) => {
+    try {
+      await shopDiscord.removePanel(req.guild);
+      setFlash(req, 'success', 'Panneau retiré de Discord ✅');
+      res.redirect(shopAdminUrl(req.guild.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/guild/:guildId/shop/purchases/:purchaseId/:action', requireLogin, writeLimiter, requireGuildAdmin, (req, res) => {
+    // Retour sur la page d'où vient le clic (boutique ou journal avec ses filtres)
+    const from = str(req.body.back);
+    const back = from.startsWith(`${logsUrl(req.guild.id)}`) && !/[\r\n\\]|\/\//.test(from) ? from : `${shopAdminUrl(req.guild.id)}#achats`;
+    const actor = { actorId: req.session.user.id };
+    const id = /^\d{1,9}$/.test(req.params.purchaseId) ? Number(req.params.purchaseId) : null;
+    const action = req.params.action;
+    let ok = false;
+    if (id && action === 'deliver') ok = economy.markDelivered(req.guild.id, id, actor);
+    else if (id && action === 'refund') ok = economy.refund(req.guild.id, id, actor);
+    else return res.status(404).render('error', { message: 'Page introuvable.' });
+    setFlash(
+      req,
+      ok ? 'success' : 'error',
+      ok
+        ? action === 'deliver' ? 'Achat marqué comme livré ✅' : 'Achat remboursé ✅ (si c’était un rôle, retire-le à la main si besoin).'
+        : 'Achat introuvable ou déjà traité.'
+    );
+    res.redirect(back);
   });
 
   // ---------- Bot personnalisé ----------

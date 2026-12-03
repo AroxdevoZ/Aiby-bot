@@ -279,3 +279,84 @@ h3.sub { margin: 8px 0 0; font-size: .95rem; padding-top: 12px; border-top: 1px 
 .reset-form { border-top: 1px solid var(--line); padding-top: 12px; }
 .reset-form .confirm-input { flex: 1; min-width: 120px; width: auto; }
 @media (max-width: 760px) { .grid-4 { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- Coins ---------- */
+a.link { color: var(--accent2); text-decoration: underline; text-underline-offset: 2px; }
+.coin-logo { display: inline-grid; place-items: center; border-radius: 50%; object-fit: cover; flex: none;
+  background: radial-gradient(circle at 35% 30%, #ffe27a, #d9a21b); vertical-align: middle; }
+img.coin-logo { background: none; }
+.coin-logo.big { width: 64px; height: 64px; font-size: 2rem; }
+.coin-logo.small { width: 20px; height: 20px; font-size: .75rem; }
+.coin-logo.big img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.logo-row { display: flex; gap: 16px; align-items: center; }
+.embed.gold { border-left-color: #f5c542; }
+.embed-big { font-size: 1.5rem; font-weight: 800; margin-top: 4px; }
+
+/* ---------- Boutique (dashboard) ---------- */
+.panel-row { display: flex; flex-direction: row; gap: 8px; flex-wrap: wrap; align-items: center; }
+.panel-row select { flex: 1; min-width: 200px; width: auto; }
+.item-grid { display: grid; grid-template-columns: 110px minmax(0, 1fr) 160px; gap: 12px; }
+.item-grid:nth-of-type(2) { grid-template-columns: minmax(0, 1fr) 130px 130px; }
+.shop-items .item { padding: 16px; gap: 12px; }
+.item-edit { gap: 12px; }
+.item-emoji { font-size: 1.4rem; }
+.btn.small { padding: 6px 10px; font-size: .8rem; }
+.purchases { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.purchases li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px;
+  background: var(--bg); border-radius: 10px; }
+.purchases .p-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.purchases .p-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.purchases .p-actions { display: flex; gap: 6px; width: 100%; justify-content: flex-end; }
+@media (max-width: 760px) { .item-grid, .item-grid:nth-of-type(2) { grid-template-columns: 1fr; } }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---------- Journal des coins ---------- */
+.top-gap { margin-top: 14px; }
+.log-search { gap: 18px; margin-bottom: 20px; }
+.log-search input[type="date"] { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 9px 12px; font: inherit; color-scheme: dark; }
+.search-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 14px; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-link { padding: 6px 12px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); font-size: .85rem; }
+.chip-link:hover { border-color: var(--accent); color: #fff; }
+.type-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.type-group { display: flex; flex-direction: column; gap: 6px; }
+.chips-check { display: flex; flex-wrap: wrap; gap: 6px; }
+.check-chip { position: relative; cursor: pointer; }
+.check-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.check-chip span { display: inline-block; padding: 5px 10px; border-radius: 99px; font-size: .82rem;
+  background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+.check-chip:hover span { border-color: var(--accent); }
+.check-chip input:checked + span { background: rgba(139, 79, 208, .25); border-color: var(--accent2); color: var(--text); }
+.check-chip input:focus-visible + span { outline: 2px solid var(--accent2); }
+.log-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; }
+.stat strong { font-size: 1.3rem; }
+.plus { color: var(--ok); }
+.minus { color: #ff7a8a; }
+.log-panel { padding: 0; overflow: hidden; }
+.log-panel > .muted { padding: 22px; margin: 0; }
+.table-wrap { overflow-x: auto; }
+table.logs { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.logs th { text-align: left; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+  padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--panel2); position: sticky; top: 0; }
+.logs td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.logs tbody tr:hover { background: rgba(139, 79, 208, .06); }
+.logs .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.nowrap { white-space: nowrap; }
+.who-cell { display: inline-flex; align-items: center; gap: 8px; max-width: 220px; }
+.who-cell:hover span { text-decoration: underline; }
+.who-cell span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who-cell img, .who-cell .ph.small { width: 26px; height: 26px; border-radius: 50%; flex: none; font-size: .75rem; }
+.details { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 180px; }
+.logs td.details { display: table-cell; }
+.logs td.details > * { margin-right: 6px; }
+.type-tag { display: inline-block; padding: 3px 9px; border-radius: 99px; font-size: .78rem; background: var(--panel2); }
+.t-earn_text, .t-earn_voice { background: rgba(62, 207, 142, .12); color: var(--ok); }
+.t-delete_penalty { background: rgba(240, 80, 100, .12); color: #ff7a8a; }
+.t-admin_add, .t-admin_remove, .t-admin_set, .t-reset { background: rgba(59, 130, 246, .15); color: #8ab4ff; }
+.t-purchase, .t-refund, .t-deliver { background: rgba(245, 197, 66, .13); color: #f5c542; }
+.row-actions { display: flex; gap: 4px; justify-content: flex-end; }
+.pager { display: flex; justify-content: space-between; align-items: center; padding: 14px; }
+@media (max-width: 760px) { .log-stats { grid-template-columns: 1fr 1fr; } }
+.who-cell.staff span { color: #8ab4ff; }
