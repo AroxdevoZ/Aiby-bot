@@ -1,8 +1,9 @@
 <%- include('partials/guild-head', { title: 'Bot personnalisé', guild, active }) %>
 
 <div class="page-head">
-  <div>
-    <h1>🤖 Bot personnalisé</h1>
+  <div class="head-main">
+    <span class="head-icon"><%- icon('bot') %></span>
+    <h1>Bot personnalisé</h1>
     <p class="muted">Donne ton propre nom et ton propre avatar au bot de ton serveur.</p>
   </div>
   <span class="badge <%= bot.inGuild ? 'on' : 'off' %>"><%= bot.inGuild ? 'En ligne' : 'Hors ligne' %></span>
@@ -99,8 +100,8 @@
         <p><%= bot.botTag ? bot.botTag : 'Aucun bot configuré' %></p>
       </header>
       <p class="tiny muted">
-        <%= bot.online ? '✅ Connecté à Discord.' : '⚪ Non connecté.' %><br>
-        <%= bot.inGuild ? '✅ Présent sur ce serveur.' : '⚪ Pas encore invité sur ce serveur.' %>
+        <span class="status-line"><span class="dot <%= bot.online ? 'on' : '' %>"></span><%= bot.online ? 'Connecté à Discord' : 'Non connecté' %></span>
+        <span class="status-line"><span class="dot <%= bot.inGuild ? 'on' : '' %>"></span><%= bot.inGuild ? 'Présent sur ce serveur' : 'Pas encore invité sur ce serveur' %></span>
       </p>
       <% if (bot.inviteUrl) { %>
         <a class="btn primary block" href="<%= bot.inviteUrl %>" target="_blank" rel="noopener noreferrer">Inviter mon bot</a>

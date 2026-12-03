@@ -1,0 +1,347 @@
+<%- include('partials/guild-head', { title: 'Niveaux', guild, active }) %>
+
+<div class="page-head">
+  <div>
+    <h1>📈 Niveaux</h1>
+    <p class="muted">Les membres gagnent de l'XP en écrivant, en publiant des posts et en passant du temps en vocal, puis sont classés par activité.</p>
+  </div>
+  <span class="badge <%= cfg.enabled ? 'on' : 'off' %>"><%= cfg.enabled ? 'Activé' : 'Désactivé' %></span>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+<% if (rewardsBroken) { %>
+  <div class="alert warning"><%= rewardsBroken %> récompense(s) pointent vers un rôle supprimé : elles seront retirées au prochain enregistrement.</div>
+<% } %>
+
+<div class="cols">
+  <form method="post" action="<%= base %>" id="levels-form" class="settings"
+        data-preview="<%= base %>/preview.png"
+        data-defaults="<%= JSON.stringify(cardDefaults) %>">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+
+    <!-- Activation -->
+    <section class="panel">
+      <header>
+        <h2>Général</h2>
+        <p>Les commandes <code>/rang</code> et <code>/classement</code> ne répondent que si le module est activé.</p>
+      </header>
+      <label class="toggle">
+        <input type="checkbox" name="enabled" <%= cfg.enabled ? 'checked' : '' %>>
+        <span class="slider"></span>
+        <span>Activer le système de niveaux</span>
+      </label>
+    </section>
+
+    <!-- Montée de niveau -->
+    <section class="panel">
+      <header>
+        <h2>Montée de niveau</h2>
+        <p>Le message envoyé quand un membre passe au niveau supérieur.</p>
+      </header>
+      <div class="fields">
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Annonce</span>
+            <select name="announceMode" id="announce-mode">
+              <option value="current" <%= cfg.announce.mode === 'current' ? 'selected' : '' %>>Salon actuel (là où l'XP a été gagnée)</option>
+              <option value="channel" <%= cfg.announce.mode === 'channel' ? 'selected' : '' %>>Salon personnalisé</option>
+              <option value="dm" <%= cfg.announce.mode === 'dm' ? 'selected' : '' %>>Message privé</option>
+              <option value="off" <%= cfg.announce.mode === 'off' ? 'selected' : '' %>>Désactivée</option>
+            </select>
+          </label>
+          <label class="field" id="announce-channel">
+            <span class="lbl">Salon d'annonce</span>
+            <select name="announceChannelId">
+              <option value="">— Choisir un salon —</option>
+              <% textChannels.forEach(c => { %>
+                <option value="<%= c.id %>" <%= c.id === cfg.announce.channelId ? 'selected' : '' %>>#<%= c.name %></option>
+              <% }) %>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span class="lbl">Message</span>
+          <textarea name="announceMessage" rows="3" maxlength="1000" required><%= cfg.announce.message %></textarea>
+          <span class="hint">Variables : <code>{player}</code> mention du membre · <code>{username}</code> · <code>{level}</code> · <code>{server}</code></span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Récompenses -->
+    <section class="panel">
+      <header>
+        <h2>Récompenses de rôle 👑</h2>
+        <p>Des rôles donnés automatiquement quand un membre atteint un niveau.</p>
+      </header>
+      <div class="fields">
+        <div class="choices">
+          <label class="choice">
+            <input type="radio" name="rewardsMode" value="stack" <%= cfg.rewards.stack ? 'checked' : '' %>>
+            <strong>Cumuler les récompenses</strong>
+            <span class="tiny muted">Le membre garde tous les rôles obtenus.</span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="rewardsMode" value="replace" <%= !cfg.rewards.stack ? 'checked' : '' %>>
+            <strong>Retirer les précédentes</strong>
+            <span class="tiny muted">Seul le rôle le plus élevé est gardé.</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <span class="lbl">Rôles par niveau</span>
+          <ul class="rewards" id="rewards">
+            <% cfg.rewards.list.forEach(r => { %>
+              <li class="reward">
+                <input type="number" name="rewardLevel" min="1" max="500" value="<%= r.level %>" placeholder="Niveau" aria-label="Niveau">
+                <select name="rewardRole" aria-label="Rôle">
+                  <option value="">— Rôle —</option>
+                  <% let found = false; rewardRoles.forEach(role => { if (role.id === r.roleId) found = true; %>
+                    <option value="<%= role.id %>" <%= role.id === r.roleId ? 'selected' : '' %>>@<%= role.name %></option>
+                  <% }) %>
+                  <% if (!found) { %><option value="<%= r.roleId %>" selected>Rôle inaccessible ou supprimé</option><% } %>
+                </select>
+                <button type="button" class="icon-btn danger" data-remove title="Retirer">✕</button>
+              </li>
+            <% }) %>
+          </ul>
+          <template id="reward-tpl">
+            <li class="reward">
+              <input type="number" name="rewardLevel" min="1" max="500" placeholder="Niveau" aria-label="Niveau">
+              <select name="rewardRole" aria-label="Rôle">
+                <option value="">— Rôle —</option>
+                <% rewardRoles.forEach(role => { %><option value="<%= role.id %>">@<%= role.name %></option><% }) %>
+              </select>
+              <button type="button" class="icon-btn danger" data-remove title="Retirer">✕</button>
+            </li>
+          </template>
+          <div class="actions">
+            <button type="button" class="btn ghost" id="add-reward" data-max="<%= maxRewards %>">+ Ajouter une récompense</button>
+          </div>
+          <span class="hint">Le rôle d'Aiby doit être au-dessus des rôles choisis. Les rôles avec des permissions sensibles ne sont pas proposés.</span>
+        </div>
+
+        <label class="toggle">
+          <input type="checkbox" name="removeOnLoss" <%= cfg.rewards.removeOnLoss ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Retirer la récompense si le membre perd de l'XP</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Gains d'XP -->
+    <section class="panel">
+      <header>
+        <h2>Gains d'XP</h2>
+        <p>Vitesse de progression globale, puis réglages des messages et du vocal.</p>
+      </header>
+      <div class="fields">
+        <div class="field">
+          <div class="field-head">
+            <span class="lbl">Taux d'XP</span>
+            <span class="val">x<span id="rate-val"><%= String(cfg.rate).replace('.', ',') %></span></span>
+          </div>
+          <input type="range" id="rate-range" min="0" max="<%= rates.length - 1 %>" step="1"
+                 value="<%= rates.indexOf(cfg.rate) %>" data-rates="<%= JSON.stringify(rates) %>">
+          <input type="hidden" name="rate" id="rate" value="<%= cfg.rate %>">
+          <div class="ticks"><% rates.forEach(r => { %><span>x<%= String(r).replace('.', ',') %></span><% }) %></div>
+        </div>
+
+        <h3 class="sub">💬 Messages et posts</h3>
+        <label class="toggle">
+          <input type="checkbox" name="textEnabled" <%= cfg.text.enabled ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Gagner de l'XP en écrivant</span>
+        </label>
+        <div class="grid-4">
+          <label class="field">
+            <span class="lbl">XP min</span>
+            <input type="number" name="textMin" min="0" max="500" value="<%= cfg.text.min %>">
+          </label>
+          <label class="field">
+            <span class="lbl">XP max</span>
+            <input type="number" name="textMax" min="0" max="500" value="<%= cfg.text.max %>">
+          </label>
+          <label class="field">
+            <span class="lbl">Délai (s)</span>
+            <input type="number" name="textCooldown" min="0" max="3600" value="<%= cfg.text.cooldown %>">
+          </label>
+          <label class="field">
+            <span class="lbl">Bonus post forum</span>
+            <input type="number" name="forumBonus" min="0" max="1000" value="<%= cfg.text.forumBonus %>">
+          </label>
+        </div>
+        <span class="hint">Un message rapporte entre XP min et XP max, au plus une fois par délai (anti-spam). Créer un post dans un forum ajoute le bonus, même pendant le délai.</span>
+
+        <h3 class="sub">🎙️ Vocal</h3>
+        <label class="toggle">
+          <input type="checkbox" name="voiceEnabled" <%= cfg.voice.enabled ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Gagner de l'XP en vocal</span>
+        </label>
+        <div class="grid-2 narrow-2">
+          <label class="field">
+            <span class="lbl">XP gagnés</span>
+            <input type="number" name="voiceXp" min="1" max="1000" value="<%= cfg.voice.xp %>">
+          </label>
+          <label class="field">
+            <span class="lbl">Toutes les (minutes)</span>
+            <input type="number" name="voiceEvery" min="1" max="60" value="<%= cfg.voice.every %>">
+          </label>
+        </div>
+        <span class="hint">Exemple : 25 XP toutes les 5 minutes. Seules les minutes qui remplissent les conditions ci-dessous comptent.</span>
+        <label class="toggle">
+          <input type="checkbox" name="voiceNeedCompany" <%= cfg.voice.needCompany ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Seulement si au moins une autre personne est dans le salon</span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" name="voiceIgnoreMuted" <%= cfg.voice.ignoreMuted ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Pas d'XP pour les membres en muet ou en sourdine</span>
+        </label>
+        <span class="hint">Le salon AFK du serveur ne rapporte jamais d'XP.</span>
+      </div>
+    </section>
+
+    <!-- Rôles sans XP -->
+    <section class="panel">
+      <header>
+        <h2>Rôles sans XP</h2>
+        <p>Des rôles qui empêchent (ou au contraire permettent) de gagner de l'XP.</p>
+      </header>
+      <div class="fields">
+        <div class="choices">
+          <label class="choice">
+            <input type="radio" name="noXpRolesMode" value="except" <%= cfg.noXpRoles.mode === 'except' ? 'checked' : '' %>>
+            <strong>Autoriser tous les rôles, sauf…</strong>
+          </label>
+          <label class="choice">
+            <input type="radio" name="noXpRolesMode" value="only" <%= cfg.noXpRoles.mode === 'only' ? 'checked' : '' %>>
+            <strong>Refuser tous les rôles, sauf…</strong>
+          </label>
+        </div>
+        <div class="picker-tools"><input type="text" class="picker-filter" data-target="roles-picker" placeholder="Rechercher un rôle…"></div>
+        <div class="picker" id="roles-picker">
+          <% allRoles.forEach(r => { %>
+            <label class="pick">
+              <input type="checkbox" name="noXpRoleIds" value="<%= r.id %>" <%= cfg.noXpRoles.ids.includes(r.id) ? 'checked' : '' %>>
+              <span>@<%= r.name %></span>
+            </label>
+          <% }) %>
+        </div>
+      </div>
+    </section>
+
+    <!-- Salons sans XP -->
+    <section class="panel">
+      <header>
+        <h2>Salons sans XP</h2>
+        <p>Choisir une catégorie s'applique à tous ses salons ; un forum s'applique à tous ses posts.</p>
+      </header>
+      <div class="fields">
+        <div class="choices">
+          <label class="choice">
+            <input type="radio" name="noXpChannelsMode" value="except" <%= cfg.noXpChannels.mode === 'except' ? 'checked' : '' %>>
+            <strong>Autoriser tous les salons, sauf…</strong>
+          </label>
+          <label class="choice">
+            <input type="radio" name="noXpChannelsMode" value="only" <%= cfg.noXpChannels.mode === 'only' ? 'checked' : '' %>>
+            <strong>Refuser tous les salons, sauf…</strong>
+          </label>
+        </div>
+        <div class="picker-tools"><input type="text" class="picker-filter" data-target="channels-picker" placeholder="Rechercher un salon…"></div>
+        <div class="picker" id="channels-picker">
+          <% xpChannels.forEach(c => { %>
+            <label class="pick">
+              <input type="checkbox" name="noXpChannelIds" value="<%= c.id %>" <%= cfg.noXpChannels.ids.includes(c.id) ? 'checked' : '' %>>
+              <span><%= c.icon %> <%= c.name %></span>
+            </label>
+          <% }) %>
+        </div>
+      </div>
+    </section>
+
+    <!-- Carte de rang -->
+    <section class="panel">
+      <header>
+        <h2>Carte de rang</h2>
+        <p>L'image affichée par <code>/rang</code>. L'aperçu à droite se met à jour en direct.</p>
+      </header>
+      <div class="fields">
+        <label class="field">
+          <span class="lbl">Police</span>
+          <select name="cardFont">
+            <% fonts.forEach(f => { %>
+              <option value="<%= f.key %>" <%= f.key === cfg.card.font ? 'selected' : '' %>><%= f.label %></option>
+            <% }) %>
+          </select>
+        </label>
+        <div class="colors">
+          <% [['colorBg1', 'bg1', 'Fond (début)'], ['colorBg2', 'bg2', 'Fond (fin)'], ['colorAccent', 'accent', 'Barre et niveau'], ['colorText', 'text', 'Texte']].forEach(([name, key, label]) => { %>
+            <label class="field">
+              <span class="lbl"><%= label %></span>
+              <span class="swatch"><input type="color" name="<%= name %>" data-key="<%= key %>" value="<%= cfg.card.colors[key] %>"><code class="hex"><%= cfg.card.colors[key] %></code></span>
+            </label>
+          <% }) %>
+        </div>
+      </div>
+    </section>
+
+    <div class="savebar">
+      <button class="btn primary" type="submit">Enregistrer</button>
+      <button class="btn ghost" type="button" id="reset-card">Réinitialiser la carte</button>
+      <span class="hint">Pense à enregistrer pour appliquer les changements au serveur.</span>
+    </div>
+  </form>
+
+  <aside class="preview-col levels-aside">
+    <div class="panel">
+      <header>
+        <h2>Aperçu de /rang</h2>
+        <p>Avec ton profil et ton XP actuelle.</p>
+      </header>
+      <div class="discord-msg">
+        <div class="who">Aiby <span class="tag">APP</span></div>
+        <img id="rank-img" class="rank-preview" alt="Aperçu de la carte de rang"
+             src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+        <p class="tiny" id="rank-status"></p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <header>
+        <h2>Classement</h2>
+        <p><%= total %> membre(s) classé(s)<%= total > top.length ? ` · ${top.length} premiers affichés` : '' %>.</p>
+      </header>
+      <% if (!top.length) { %>
+        <p class="muted">Personne n'a encore gagné d'XP.</p>
+      <% } else { %>
+        <ol class="board">
+          <% top.forEach(r => { %>
+            <li>
+              <span class="pos">#<%= r.rank %></span>
+              <% if (r.avatar) { %><img src="<%= r.avatar %>" alt=""><% } else { %><span class="ph small"><%= r.name.charAt(0) %></span><% } %>
+              <span class="who-name"><%= r.name %></span>
+              <span class="lvl">Niv. <%= r.level %></span>
+              <span class="tiny muted"><%= r.xp.toLocaleString('fr-FR') %> XP</span>
+            </li>
+          <% }) %>
+        </ol>
+      <% } %>
+
+      <form method="post" action="<%= base %>/reset" class="reset-form">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <p class="tiny muted">Remettre tout le classement à zéro (irréversible). Tape <strong>RESET</strong> pour confirmer.</p>
+        <div class="actions">
+          <input type="text" name="confirm" placeholder="RESET" autocomplete="off" class="confirm-input">
+          <button class="btn danger" type="submit">Remettre à zéro</button>
+        </div>
+      </form>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/levels.js" defer></script>
+<%- include('partials/guild-foot') %>

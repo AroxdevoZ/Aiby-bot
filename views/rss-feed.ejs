@@ -1,0 +1,149 @@
+<%- include('partials/guild-head', { title: feed ? (feed.title || 'Flux RSS') : 'Nouveau flux RSS', guild, active }) %>
+
+<a class="crumb" href="<%= base %>">← Tous les flux</a>
+<div class="page-head">
+  <div>
+    <h1>📰 <%= feed ? (feed.title || 'Flux RSS') : 'Nouveau flux RSS' %></h1>
+    <p class="muted">
+      <% if (feed) { %>
+        <% if (feed.last_check) { %>Dernière vérification : <%= new Date(feed.last_check * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }) %>.<% } %>
+        <% if (feed.last_post) { %> Dernier article publié : <%= new Date(feed.last_post * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }) %>.<% } %>
+      <% } else { %>
+        Les articles déjà présents dans le flux ne sont pas republiés : seuls les nouveaux le seront.
+      <% } %>
+    </p>
+  </div>
+  <% if (feed) { %>
+    <span class="badge <%= !feed.enabled ? 'off' : feed.last_error ? 'err' : 'on' %>">
+      <%= !feed.enabled ? 'Désactivé' : feed.last_error ? 'Erreur' : 'Actif' %>
+    </span>
+  <% } %>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+<% if (feed && feed.last_error) { %>
+  <div class="alert error">Dernière erreur : <%= feed.last_error %></div>
+<% } %>
+<% warnings.forEach(w => { %>
+  <div class="alert warning"><%= w %></div>
+<% }) %>
+
+<div class="cols">
+  <div class="settings">
+    <form method="post" action="<%= feed ? base + '/' + feed.id : base + '/new' %>" id="feed-form" class="panel">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <header>
+        <h2>Flux</h2>
+        <p>Colle le lien du flux RSS ou Atom (pas celui de la page web).</p>
+      </header>
+      <div class="fields">
+        <label class="field">
+          <span class="lbl">Lien RSS *</span>
+          <input type="text" name="url" maxlength="500" value="<%= values.url %>" placeholder="http://feeds.feedburner.com/crunchyroll/animenews" required>
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Salon *</span>
+            <select name="channelId" required>
+              <option value="">Sélectionner un salon</option>
+              <% channels.forEach(c => { %>
+                <option value="<%= c.id %>" <%= c.id === values.channelId ? 'selected' : '' %>>#<%= c.name %></option>
+              <% }) %>
+            </select>
+          </label>
+          <label class="field">
+            <span class="lbl">Rôle à mentionner</span>
+            <select name="roleId" id="role-select">
+              <option value="">Aucun</option>
+              <% roles.forEach(r => { %>
+                <option value="<%= r.id %>" <%= r.id === values.roleId ? 'selected' : '' %>>@<%= r.name %></option>
+              <% }) %>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="lbl">Message</span>
+          <input type="text" name="message" maxlength="500" value="<%= values.message %>" placeholder="<%= defaults.message %>">
+          <span class="hint">
+            Variables : <code>{role}</code> le rôle mentionné, <code>{feed}</code> le nom du flux,
+            <code>{title}</code> le titre de l'article, <code>{link}</code> son lien.
+          </span>
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Couleur de la barre</span>
+            <span class="swatch"><input type="color" name="color" value="<%= values.color || defaults.color %>"></span>
+          </label>
+          <% if (feed) { %>
+            <div class="field">
+              <span class="lbl">État</span>
+              <label class="toggle">
+                <input type="checkbox" name="enabled" <%= values.enabled ? 'checked' : '' %>>
+                <span class="slider"></span>
+                <span>Flux actif</span>
+              </label>
+            </div>
+          <% } else { %>
+            <input type="hidden" name="enabled" value="on">
+          <% } %>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary" type="submit"><%= feed ? 'Enregistrer' : 'Ajouter le flux' %></button>
+          <a class="btn ghost" href="<%= base %>">Abandonner</a>
+        </div>
+      </div>
+    </form>
+
+    <% if (feed) { %>
+      <section class="panel">
+        <header>
+          <h2>Tester</h2>
+          <p>Envoie le dernier article du flux dans le salon, avec la mention du rôle, pour vérifier le rendu.</p>
+        </header>
+        <form method="post" action="<%= base %>/<%= feed.id %>/test">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="btn ghost" type="submit">Envoyer le dernier article</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <header>
+          <h2>Supprimer le flux</h2>
+          <p>Le bot arrêtera de suivre ce flux. Les messages déjà envoyés restent sur Discord.</p>
+        </header>
+        <form method="post" action="<%= base %>/<%= feed.id %>/delete" data-confirm="Supprimer définitivement ce flux ?">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="btn danger" type="submit">Supprimer le flux</button>
+        </form>
+      </section>
+    <% } %>
+  </div>
+
+  <aside class="preview-col">
+    <div class="panel">
+      <header>
+        <h2>Aperçu</h2>
+        <p>Approximation du message sur Discord.</p>
+      </header>
+      <div class="discord-msg" id="pv" data-feed="<%= feed && feed.title ? feed.title : 'Nom du flux' %>">
+        <div class="who">Aiby <span class="tag">APP</span></div>
+        <div class="content-line" id="pv-content"></div>
+        <div class="embed" id="pv-embed" style="border-left-color: <%= values.color || defaults.color %>">
+          <div class="embed-author" id="pv-author"></div>
+          <div class="embed-title link">Titre de l'article</div>
+          <div class="embed-desc">Le début du résumé de l'article…</div>
+          <div class="embed-foot">Auteur • aujourd'hui à 14:33</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/rss.js" defer></script>
+<%- include('partials/guild-foot') %>

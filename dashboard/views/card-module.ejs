@@ -1,8 +1,9 @@
 <%- include('partials/guild-head', { title: pg.title, guild, active }) %>
 
 <div class="page-head">
-  <div>
-    <h1><%= pg.icon %> <%= pg.heading %></h1>
+  <div class="head-main">
+    <span class="head-icon"><%- icon(pg.icon) %></span>
+    <h1><%= pg.heading %></h1>
     <p class="muted"><%= pg.subtitle %></p>
   </div>
   <span class="badge <%= cfg.enabled ? 'on' : 'off' %>"><%= cfg.enabled ? 'Activé' : 'Désactivé' %></span>

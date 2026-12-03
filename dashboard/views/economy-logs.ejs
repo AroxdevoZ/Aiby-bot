@@ -1,4 +1,4 @@
-<%- include('partials/guild-head', { title: 'Journal', guild, active }) %>
+<%- include('partials/guild-head', { title: 'Logs des coins', guild, active }) %>
 <%
   const n = (v) => Number(v || 0).toLocaleString('fr-FR');
   const statusLabel = { done: 'Livré', pending: 'À livrer', refunded: 'Remboursé' };
@@ -8,8 +8,9 @@
 %>
 
 <div class="page-head">
-  <div>
-    <h1>📜 Journal</h1>
+  <div class="head-main">
+    <span class="head-icon"><%- icon('file-text') %></span>
+    <h1>Logs des coins</h1>
     <p class="muted">Tous les mouvements de <%= cfg.currency.name %> et toutes les actions de la <a class="link" href="<%= shopAdmin %>">boutique</a>, gardés 1 an.</p>
   </div>
 </div>
@@ -94,7 +95,7 @@
             <% list.forEach(([key, t]) => { %>
               <label class="check-chip">
                 <input type="checkbox" name="type" value="<%= key %>" <%= form.types.includes(key) ? 'checked' : '' %>>
-                <span><%= t.icon %> <%= t.label %></span>
+                <span><%= t.label %></span>
               </label>
             <% }) %>
           </div>
@@ -104,9 +105,9 @@
   </div>
 
   <div class="actions">
-    <button class="btn primary" type="submit">🔎 Rechercher</button>
+    <button class="btn primary" type="submit"><%- icon('search') %> Rechercher</button>
     <% if (filtered) { %><a class="btn ghost" href="<%= base %>">Effacer les filtres</a><% } %>
-    <a class="btn ghost" href="<%= csvUrl %>">⬇️ Exporter en CSV</a>
+    <a class="btn ghost" href="<%= csvUrl %>"><%- icon('download') %> Exporter en CSV</a>
     <span class="hint">Les montants min/max portent sur la valeur absolue (un retrait de 50 compte pour 50).</span>
   </div>
 </form>
@@ -133,7 +134,7 @@
           <% rows.forEach(r => { %>
             <tr>
               <td class="nowrap tiny"><%= r.date %></td>
-              <td class="nowrap"><span class="type-tag t-<%= r.type %>"><%= r.t.icon %> <%= r.t.label %></span></td>
+              <td class="nowrap"><span class="type-tag t-<%= r.type %>"><%- icon(logTypeIcons[r.type] || 'hash') %> <%= r.t.label %></span></td>
               <td>
                 <% if (r.user_id) { %>
                   <a class="who-cell" href="<%= r.memberLink %>" title="Voir tout l’historique de ce membre">
@@ -157,7 +158,7 @@
                 <% } else if (r.actorName) { %>
                   <a class="who-cell staff" href="<%= r.actorLink %>" title="Voir tout ce qu’a fait ce membre du staff">
                     <% if (r.actorAvatar) { %><img src="<%= r.actorAvatar %>" alt=""><% } else { %><span class="ph small"><%= r.actorName.charAt(0) %></span><% } %>
-                    <span>🛡️ <%= r.actorName %></span>
+                    <%- icon('shield') %><span><%= r.actorName %></span>
                   </a>
                 <% } else { %>
                   <span class="muted">Automatique</span>
@@ -170,13 +171,13 @@
                       <form method="post" action="<%= shopAdmin %>/purchases/<%= r.purchase_id %>/deliver" class="inline">
                         <input type="hidden" name="_csrf" value="<%= csrf %>">
                         <input type="hidden" name="back" value="<%= current %>">
-                        <button class="btn ghost small" type="submit" title="Marquer comme livré">📦</button>
+                        <button class="btn ghost small" type="submit" title="Marquer comme livré" aria-label="Marquer comme livré"><%- icon('package') %></button>
                       </form>
                     <% } %>
                     <form method="post" action="<%= shopAdmin %>/purchases/<%= r.purchase_id %>/refund" class="inline confirm-refund">
                       <input type="hidden" name="_csrf" value="<%= csrf %>">
                       <input type="hidden" name="back" value="<%= current %>">
-                      <button class="btn ghost small" type="submit" title="Rembourser">↩️</button>
+                      <button class="btn ghost small" type="submit" title="Rembourser" aria-label="Rembourser"><%- icon('undo') %></button>
                     </form>
                   </div>
                 <% } %>
@@ -188,9 +189,9 @@
     </div>
 
     <div class="pager">
-      <% if (prevUrl) { %><a class="btn ghost" href="<%= prevUrl %>">← Précédent</a><% } else { %><span></span><% } %>
+      <% if (prevUrl) { %><a class="btn ghost" href="<%= prevUrl %>"><%- icon('chevron-left') %> Précédent</a><% } else { %><span></span><% } %>
       <span class="tiny muted">Page <%= page %> / <%= pages %></span>
-      <% if (nextUrl) { %><a class="btn ghost" href="<%= nextUrl %>">Suivant →</a><% } else { %><span></span><% } %>
+      <% if (nextUrl) { %><a class="btn ghost" href="<%= nextUrl %>">Suivant <%- icon('chevron-right') %></a><% } else { %><span></span><% } %>
     </div>
   <% } %>
 </section>

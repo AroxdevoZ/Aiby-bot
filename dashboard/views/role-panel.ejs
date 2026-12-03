@@ -1,9 +1,10 @@
 <%- include('partials/guild-head', { title: panel.name, guild, active }) %>
 
-<a class="crumb" href="<%= base %>">← Tous les panneaux</a>
+<a class="crumb" href="<%= base %>"><%- icon('arrow-left') %> Tous les panneaux</a>
 <div class="page-head">
-  <div>
-    <h1>🎭 <%= panel.name %></h1>
+  <div class="head-main">
+    <span class="head-icon"><%- icon('list-checks') %></span>
+    <h1><%= panel.name %></h1>
     <p class="muted">Les membres choisissent leurs rôles grâce à ce panneau.</p>
   </div>
   <span class="badge <%= panel.message_id ? 'on' : 'off' %>"><%= panel.message_id ? 'Publié' : 'Non publié' %></span>
@@ -28,7 +29,7 @@
           <% Object.entries(styles).forEach(([key, s]) => { %>
             <label class="choice">
               <input type="radio" name="style" value="<%= key %>" <%= panel.style === key ? 'checked' : '' %>>
-              <span class="c-icon"><%= s.icon %></span>
+              <span class="c-icon"><%- icon(roleStyleIcons[key] || 'list') %></span>
               <strong><%= s.label %></strong>
               <span class="hint"><%= s.hint %></span>
             </label>
@@ -100,21 +101,21 @@
                 <form method="post" action="<%= base %>/<%= panel.id %>/items/<%= it.role_id %>/move" class="inline">
                   <input type="hidden" name="_csrf" value="<%= csrf %>">
                   <input type="hidden" name="dir" value="up">
-                  <button class="icon-btn" type="submit" title="Monter">↑</button>
+                  <button class="icon-btn" type="submit" title="Monter" aria-label="Monter"><%- icon('arrow-up') %></button>
                 </form>
                 <form method="post" action="<%= base %>/<%= panel.id %>/items/<%= it.role_id %>/move" class="inline">
                   <input type="hidden" name="_csrf" value="<%= csrf %>">
                   <input type="hidden" name="dir" value="down">
-                  <button class="icon-btn" type="submit" title="Descendre">↓</button>
+                  <button class="icon-btn" type="submit" title="Descendre" aria-label="Descendre"><%- icon('arrow-down') %></button>
                 </form>
                 <form method="post" action="<%= base %>/<%= panel.id %>/items/<%= it.role_id %>/delete" class="inline"
                       data-confirm="Retirer ce rôle du panneau ?">
                   <input type="hidden" name="_csrf" value="<%= csrf %>">
-                  <button class="icon-btn danger" type="submit" title="Retirer">✕</button>
+                  <button class="icon-btn danger" type="submit" title="Retirer" aria-label="Retirer"><%- icon('x') %></button>
                 </form>
               </div>
-              <% if (it.problem) { %><p class="tiny warn-text">⚠️ <%= it.problem %></p><% } %>
-              <% if (panel.style === 'reactions' && !it.emoji) { %><p class="tiny warn-text">⚠️ Emoji requis en mode réactions.</p><% } %>
+              <% if (it.problem) { %><p class="tiny warn-text"><%- icon('alert') %> <%= it.problem %></p><% } %>
+              <% if (panel.style === 'reactions' && !it.emoji) { %><p class="tiny warn-text"><%- icon('alert') %> Emoji requis en mode réactions.</p><% } %>
               <form method="post" action="<%= base %>/<%= panel.id %>/items/<%= it.role_id %>/update" class="item-form">
                 <input type="hidden" name="_csrf" value="<%= csrf %>">
                 <input type="text" name="emoji" maxlength="64" placeholder="Emoji" value="<%= it.emoji || '' %>">
@@ -234,7 +235,7 @@
           <div class="embed-title" id="pv-title"></div>
           <div class="embed-desc" id="pv-desc"></div>
           <div class="embed-list" id="pv-list" hidden></div>
-          <% if (panel.image_url) { %><p class="tiny muted">🖼️ Une image est définie (affichée sur Discord).</p><% } %>
+          <% if (panel.image_url) { %><p class="tiny muted"><%- icon('image') %> Une image est définie (affichée sur Discord).</p><% } %>
         </div>
         <div class="pv-select" id="pv-select" hidden><span id="pv-select-text"></span><span>▾</span></div>
         <div class="chips" id="pv-buttons" hidden></div>

@@ -1,8 +1,9 @@
 <%- include('partials/guild-head', { title: 'Niveaux', guild, active }) %>
 
 <div class="page-head">
-  <div>
-    <h1>📈 Niveaux</h1>
+  <div class="head-main">
+    <span class="head-icon"><%- icon('trending-up') %></span>
+    <h1>Niveaux</h1>
     <p class="muted">Les membres gagnent de l'XP en écrivant, en publiant des posts et en passant du temps en vocal, puis sont classés par activité.</p>
   </div>
   <span class="badge <%= cfg.enabled ? 'on' : 'off' %>"><%= cfg.enabled ? 'Activé' : 'Désactivé' %></span>
@@ -72,7 +73,7 @@
     <!-- Récompenses -->
     <section class="panel">
       <header>
-        <h2>Récompenses de rôle 👑</h2>
+        <h2>Récompenses de rôle</h2>
         <p>Des rôles donnés automatiquement quand un membre atteint un niveau.</p>
       </header>
       <div class="fields">
@@ -102,7 +103,7 @@
                   <% }) %>
                   <% if (!found) { %><option value="<%= r.roleId %>" selected>Rôle inaccessible ou supprimé</option><% } %>
                 </select>
-                <button type="button" class="icon-btn danger" data-remove title="Retirer">✕</button>
+                <button type="button" class="icon-btn danger" data-remove title="Retirer" aria-label="Retirer"><%- icon('x') %></button>
               </li>
             <% }) %>
           </ul>
@@ -113,11 +114,11 @@
                 <option value="">— Rôle —</option>
                 <% rewardRoles.forEach(role => { %><option value="<%= role.id %>">@<%= role.name %></option><% }) %>
               </select>
-              <button type="button" class="icon-btn danger" data-remove title="Retirer">✕</button>
+              <button type="button" class="icon-btn danger" data-remove title="Retirer" aria-label="Retirer"><%- icon('x') %></button>
             </li>
           </template>
           <div class="actions">
-            <button type="button" class="btn ghost" id="add-reward" data-max="<%= maxRewards %>">+ Ajouter une récompense</button>
+            <button type="button" class="btn ghost" id="add-reward" data-max="<%= maxRewards %>"><%- icon('plus') %> Ajouter une récompense</button>
           </div>
           <span class="hint">Le rôle d'Aiby doit être au-dessus des rôles choisis. Les rôles avec des permissions sensibles ne sont pas proposés.</span>
         </div>
@@ -148,7 +149,7 @@
           <div class="ticks"><% rates.forEach(r => { %><span>x<%= String(r).replace('.', ',') %></span><% }) %></div>
         </div>
 
-        <h3 class="sub">💬 Messages et posts</h3>
+        <h3 class="sub"><%- icon('message') %> Messages et posts</h3>
         <label class="toggle">
           <input type="checkbox" name="textEnabled" <%= cfg.text.enabled ? 'checked' : '' %>>
           <span class="slider"></span>
@@ -174,7 +175,7 @@
         </div>
         <span class="hint">Un message rapporte entre XP min et XP max, au plus une fois par délai (anti-spam). Créer un post dans un forum ajoute le bonus, même pendant le délai.</span>
 
-        <h3 class="sub">🎙️ Vocal</h3>
+        <h3 class="sub"><%- icon('mic') %> Vocal</h3>
         <label class="toggle">
           <input type="checkbox" name="voiceEnabled" <%= cfg.voice.enabled ? 'checked' : '' %>>
           <span class="slider"></span>
@@ -256,7 +257,7 @@
           <% xpChannels.forEach(c => { %>
             <label class="pick">
               <input type="checkbox" name="noXpChannelIds" value="<%= c.id %>" <%= cfg.noXpChannels.ids.includes(c.id) ? 'checked' : '' %>>
-              <span><%= c.icon %> <%= c.name %></span>
+              <span class="pick-name"><%- icon(c.icon) %><%= c.name %></span>
             </label>
           <% }) %>
         </div>

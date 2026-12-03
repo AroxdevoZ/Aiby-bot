@@ -23,6 +23,7 @@ const economy = require('../modules/economy');
 const shopDiscord = require('../modules/shopDiscord');
 const { createRankCard } = require('../utils/rankCard');
 const authRouter = require('./auth');
+const { icon, LOG_TYPE_ICONS, ROLE_STYLE_ICONS } = require('./icons');
 const MANAGE_MASK = 0x28n;          // Administrateur | Gérer le serveur
 const GUILDS_FRESH_MS = 2 * 60 * 60 * 1000;
 
@@ -129,7 +130,7 @@ const CARD_PAGES = [
     send: (member) => welcome.sendWelcome(member, { ignoreEnabled: true }),
     view: {
       title: 'Bienvenue',
-      icon: '👋',
+      icon: 'user-plus',
       heading: 'Message de bienvenue',
       subtitle: 'Envoyé automatiquement quand un membre rejoint le serveur.',
       activateLabel: 'le message de bienvenue',
@@ -144,7 +145,7 @@ const CARD_PAGES = [
     send: (member) => goodbye.sendGoodbye(member, { ignoreEnabled: true }),
     view: {
       title: 'Au revoir',
-      icon: '🚪',
+      icon: 'user-minus',
       heading: "Message d'au revoir",
       subtitle: 'Envoyé automatiquement quand un membre quitte le serveur.',
       activateLabel: "le message d'au revoir",
@@ -165,6 +166,9 @@ function startDashboard(client) {
   const isProd = process.env.NODE_ENV === 'production';
   const port = Number(process.env.DASHBOARD_PORT) || 3000;
   app.locals.client = client;
+  app.locals.icon = icon;
+  app.locals.logTypeIcons = LOG_TYPE_ICONS;
+  app.locals.roleStyleIcons = ROLE_STYLE_ICONS;
 
   app.disable('x-powered-by');
   app.set('view engine', 'ejs');
@@ -183,6 +187,8 @@ function startDashboard(client) {
   );
 
   app.use('/static', express.static(path.join(__dirname, 'public')));
+  // Les navigateurs demandent /favicon.ico à la racine même sans <link>
+  app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, 'public', 'icons', 'favicon.ico')));
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
   app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false }));
 
@@ -265,7 +271,7 @@ function startDashboard(client) {
 
     const modules = [
       {
-        icon: '🤖',
+        icon: 'bot',
         name: 'Bot personnalisé',
         href: `/guild/${guild.id}/custom-bot`,
         summary: 'Ton propre nom, avatar et statut',
@@ -273,7 +279,7 @@ function startDashboard(client) {
         stateLabel: customBots.isActive(guild.id) ? 'En ligne' : 'Désactivé',
       },
       {
-        icon: '👋',
+        icon: 'user-plus',
         name: 'Bienvenue',
         href: `/guild/${guild.id}/welcome`,
         summary: wChannel ? `Salon : #${wChannel.name}` : 'Aucun salon configuré',
@@ -281,7 +287,7 @@ function startDashboard(client) {
         stateLabel: w.enabled ? 'Activé' : 'Désactivé',
       },
             {
-        icon: '🚪',
+        icon: 'user-minus',
         name: 'Au revoir',
         href: `/guild/${guild.id}/goodbye`,
         summary: gbChannel ? `Salon : #${gbChannel.name}` : 'Aucun salon configuré',
@@ -289,15 +295,15 @@ function startDashboard(client) {
         stateLabel: gb.enabled ? 'Activé' : 'Désactivé',
       },
       {
-        icon: '🎭',
-        name: 'Recation Rôles',
+        icon: 'list-checks',
+        name: 'Rôles réaction',
         href: `/guild/${guild.id}/roles`,
         summary: `${panels.length} panneau(x), ${published} publié(s)`,
         state: published > 0 ? 'on' : 'off',
         stateLabel: published > 0 ? 'Actif' : 'Aucun panneau publié',
       },
       {
-        icon: '📈',
+        icon: 'trending-up',
         name: 'Niveaux',
         href: `/guild/${guild.id}/levels`,
         summary: `${lvRanked} membre(s) classé(s), ${lv.rewards.list.length} récompense(s)`,
@@ -305,7 +311,7 @@ function startDashboard(client) {
         stateLabel: lv.enabled ? 'Activé' : 'Désactivé',
       },
       {
-        icon: '🪙',
+        icon: 'coins',
         name: 'Coins',
         href: `/guild/${guild.id}/economy`,
         summary: `${eco.currency.name} · ${economy.countRich(guild.id)} membre(s) avec un solde`,
@@ -313,7 +319,7 @@ function startDashboard(client) {
         stateLabel: eco.enabled ? 'Activé' : 'Désactivé',
       },
       {
-        icon: '🛒',
+        icon: 'shopping-bag',
         name: 'Boutique',
         href: `/guild/${guild.id}/shop`,
         summary: `${shopItems} article(s)${shopPending ? ` · ${shopPending} achat(s) à livrer` : ''}`,
@@ -321,7 +327,7 @@ function startDashboard(client) {
         stateLabel: eco.enabled && eco.shop.enabled ? 'Ouverte' : 'Fermée',
       },
       {
-        icon: '📰',
+        icon: 'rss',
         name: 'Flux RSS',
         href: `/guild/${guild.id}/rss`,
         summary: `${feedsOn} flux actif(s) sur ${feeds.length}`,
@@ -329,7 +335,7 @@ function startDashboard(client) {
         stateLabel: feedsOn > 0 ? 'Actif' : 'Aucun flux actif',
       },
       {
-        icon: '🔎',
+        icon: 'search',
         name: 'Recherche anime / manga',
         summary: 'Recherche sur bureau-des-otakus.fr',
         state: 'soon',
@@ -524,6 +530,7 @@ function startDashboard(client) {
         name: p.name,
         title: p.title,
         style: rr.STYLES[p.style] || { label: p.style, icon: '❔' },
+        styleKey: p.style,
         mode: p.mode === 'unique' ? 'Choix unique' : 'Choix multiple',
         count: rr.getItems(p.id).length,
         published: Boolean(p.message_id),
@@ -1064,9 +1071,9 @@ function startDashboard(client) {
     ChannelType.GuildForum, ChannelType.GuildMedia, ChannelType.GuildVoice, ChannelType.GuildStageVoice,
   ];
   const CHANNEL_ICON = {
-    [ChannelType.GuildCategory]: '📁', [ChannelType.GuildText]: '#', [ChannelType.GuildAnnouncement]: '📢',
-    [ChannelType.GuildForum]: '💬', [ChannelType.GuildMedia]: '🖼️', [ChannelType.GuildVoice]: '🔊',
-    [ChannelType.GuildStageVoice]: '🎙️',
+    [ChannelType.GuildCategory]: 'folder', [ChannelType.GuildText]: 'hash', [ChannelType.GuildAnnouncement]: 'megaphone',
+    [ChannelType.GuildForum]: 'message', [ChannelType.GuildMedia]: 'image', [ChannelType.GuildVoice]: 'volume',
+    [ChannelType.GuildStageVoice]: 'mic',
   };
 
   // Réglages de la carte de rang lus dans le formulaire (revalidés par normalizeConfig)
@@ -1112,7 +1119,7 @@ function startDashboard(client) {
       xpChannels: [...guild.channels.cache.values()]
         .filter((c) => XP_CHANNEL_TYPES.includes(c.type))
         .sort((a, b) => a.rawPosition - b.rawPosition || a.type - b.type)
-        .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || '#' })),
+        .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || 'hash' })),
       top,
       total: levels.countRanked(guild.id),
       me: { display: req.member.displayName },
@@ -1270,7 +1277,7 @@ function startDashboard(client) {
       channels: [...guild.channels.cache.values()]
         .filter((c) => XP_CHANNEL_TYPES.includes(c.type))
         .sort((a, b) => a.rawPosition - b.rawPosition || a.type - b.type)
-        .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || '#' })),
+        .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || 'hash' })),
       top,
       total: economy.countRich(guild.id),
       supply: economy.totalSupply(guild.id),

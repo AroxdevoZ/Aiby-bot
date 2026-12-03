@@ -1,0 +1,85 @@
+<%- include('partials/head', { title: cfg.shop.title }) %>
+<%- include('partials/topbar') %>
+<%
+  const amount = (n) => Number(n).toLocaleString('fr-FR');
+  // Seuls des textes échappés entrent dans le HTML construit ici
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const coin = (size) => logo
+    ? `<img class="coin-logo ${size}" src="${esc(logo)}" alt="${esc(cfg.currency.name)}">`
+    : `<span class="coin-logo ${size}">🪙</span>`;
+%>
+<main class="shop">
+  <section class="shop-hero">
+    <div class="shop-id">
+      <% if (guild.icon) { %><img src="<%= guild.icon %>" alt=""><% } else { %><span class="ph"><%= guild.name.charAt(0) %></span><% } %>
+      <div>
+        <p class="muted tiny"><%= guild.name %></p>
+        <h1><%= cfg.shop.title %></h1>
+        <% if (cfg.shop.description) { %><p class="shop-desc"><%= cfg.shop.description %></p><% } %>
+      </div>
+    </div>
+    <div class="wallet">
+      <%- coin('big') %>
+      <div>
+        <p class="tiny muted">Ton solde, <%= me.display %></p>
+        <p class="wallet-amount"><%= amount(wallet.balance) %> <span><%= cfg.currency.name %></span></p>
+        <% if (wallet.rank) { %><p class="tiny muted">#<%= wallet.rank %> du serveur</p><% } %>
+      </div>
+    </div>
+  </section>
+
+  <% if (flash) { %>
+    <div class="alert <%= flash.type %>"><%= flash.text %></div>
+  <% } %>
+
+  <% if (!items.length) { %>
+    <div class="card empty">
+      <p class="muted">La boutique est vide pour le moment. Reviens bientôt !</p>
+    </div>
+  <% } else { %>
+    <div class="shop-grid">
+      <% items.forEach(it => { const soldOut = it.stock !== null && it.stock <= 0; %>
+        <article class="card product <%= it.blocked ? 'locked' : '' %>">
+          <div class="p-emoji"><%= it.emoji || '🎁' %></div>
+          <h2><%= it.name %></h2>
+          <% if (it.description) { %><p class="muted p-desc"><%= it.description %></p><% } %>
+          <div class="p-tags">
+            <% if (it.roleName) { %><span class="tag-role">@<%= it.roleName %></span><% } %>
+            <% if (it.stock !== null) { %><span class="tag-info"><%= soldOut ? 'Épuisé' : `${it.stock} en stock` %></span><% } %>
+            <% if (it.per_user !== null) { %><span class="tag-info"><%= it.owned %>/<%= it.per_user %> acheté(s)</span><% } %>
+          </div>
+          <div class="p-foot">
+            <span class="price"><%- coin('small') %> <%= amount(it.price) %></span>
+            <form method="post" action="<%= base %>/buy/<%= it.id %>" class="buy-form" data-name="<%= it.name %>" data-price="<%= amount(it.price) %> <%= cfg.currency.name %>">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button class="btn primary" type="submit" <%= it.blocked ? 'disabled' : '' %>>Acheter</button>
+            </form>
+          </div>
+          <% if (it.blocked) { %><p class="tiny p-why"><%= it.blocked %></p><% } %>
+        </article>
+      <% }) %>
+    </div>
+  <% } %>
+
+  <section class="card history">
+    <h2>Mes achats</h2>
+    <% if (!history.length) { %>
+      <p class="muted">Tu n’as encore rien acheté.</p>
+    <% } else { %>
+      <ul class="purchases">
+        <% history.forEach(p => { %>
+          <li>
+            <div class="p-main">
+              <strong><%= p.item_name %></strong>
+              <span class="tiny muted"><%= p.date %> · <%= amount(p.price) %> <%= cfg.currency.name %></span>
+            </div>
+            <span class="badge <%= p.status === 'done' ? 'on' : p.status === 'pending' ? 'soon' : 'off' %>"><%= p.statusLabel %></span>
+          </li>
+        <% }) %>
+      </ul>
+    <% } %>
+    <p class="tiny muted">Gagne des <%= cfg.currency.name %> en discutant sur le serveur. Tape <code>/solde</code> sur Discord pour voir ton porte-monnaie.</p>
+  </section>
+</main>
+<script src="/static/shop.js" defer></script>
+<%- include('partials/foot') %>

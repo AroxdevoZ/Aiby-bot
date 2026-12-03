@@ -1,0 +1,206 @@
+<%- include('partials/guild-head', { title: pg.title, guild, active }) %>
+
+<div class="page-head">
+  <div>
+    <h1><%= pg.icon %> <%= pg.heading %></h1>
+    <p class="muted"><%= pg.subtitle %></p>
+  </div>
+  <span class="badge <%= cfg.enabled ? 'on' : 'off' %>"><%= cfg.enabled ? 'Activé' : 'Désactivé' %></span>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+
+<div class="cols">
+  <form method="post" action="<%= base %>" id="welcome-form" class="settings"
+        data-preview="<%= base %>/preview.png"
+        data-bg="<%= base %>/background"
+        data-defaults="<%= JSON.stringify(cardDefaults) %>">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+
+    <!-- 1. Général -->
+    <section class="panel">
+      <header>
+        <h2>Général</h2>
+        <p>Activation, salon et message envoyé avec la carte.</p>
+      </header>
+      <div class="fields">
+        <label class="toggle">
+          <input type="checkbox" name="enabled" <%= cfg.enabled ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Activer <%= pg.activateLabel %></span>
+        </label>
+
+        <label class="field">
+          <span class="lbl">Salon</span>
+          <select name="channelId">
+            <option value="">— Choisir un salon —</option>
+            <% channels.forEach(c => { %>
+              <option value="<%= c.id %>" <%= c.id === cfg.channelId ? 'selected' : '' %>>#<%= c.name %></option>
+            <% }) %>
+          </select>
+        </label>
+
+        <label class="field">
+          <span class="lbl">Message Discord</span>
+          <textarea name="message" id="message" rows="3" maxlength="500" required><%= cfg.message %></textarea>
+          <span class="hint">Variables : <code>{user}</code> <%= pg.mention ? 'mention' : 'nom du membre' %> · <code>{username}</code> · <code>{server}</code> · <code>{count}</code></span>
+        </label>
+      </div>
+    </section>
+
+        <% if (autoRole) { %>
+    <!-- Rôles automatiques -->
+    <section class="panel">
+      <header>
+        <h2>Rôles automatiques</h2>
+        <p>Donne un ou plusieurs rôles aux nouveaux membres dès leur arrivée, même si le message de bienvenue est désactivé.</p>
+      </header>
+      <div class="fields">
+        <label class="toggle">
+          <input type="checkbox" name="autoRoleEnabled" <%= autoRole.enabled ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Donner un rôle aux nouveaux utilisateurs</span>
+        </label>
+
+        <% if (!autoRole.available.length) { %>
+          <p class="hint">Aucun rôle disponible. Les rôles au-dessus d'Aiby, ceux avec des permissions sensibles et ceux supérieurs au tien ne sont pas proposés.</p>
+        <% } else { %>
+          <div class="picker">
+            <% autoRole.available.forEach(r => { %>
+              <label class="pick">
+                <input type="checkbox" name="autoRoleIds" value="<%= r.id %>" <%= autoRole.selected.has(r.id) ? 'checked' : '' %>>
+                <span>@<%= r.name %></span>
+              </label>
+            <% }) %>
+          </div>
+          <p class="hint">Le rôle d'Aiby doit être placé au-dessus des rôles choisis dans les paramètres du serveur.</p>
+        <% } %>
+      </div>
+    </section>
+    <% } %>
+
+    <!-- 2. Textes de la carte -->
+    <section class="panel">
+      <header>
+        <h2>Textes de la carte</h2>
+        <p>Laisse un champ vide pour masquer la ligne. Variables : <code>{user}</code> (pseudo du serveur), <code>{username}</code>, <code>{server}</code>, <code>{count}</code>.</p>
+      </header>
+      <div class="fields">
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Titre</span>
+            <input type="text" name="cardTitle" maxlength="40" value="<%= card.title %>">
+          </label>
+          <label class="field">
+            <span class="lbl">Ligne du nom</span>
+            <input type="text" name="cardName" maxlength="60" value="<%= card.name %>">
+          </label>
+        </div>
+        <label class="field">
+          <span class="lbl">Ligne du bas</span>
+          <input type="text" name="cardFooter" maxlength="60" value="<%= card.footer %>">
+        </label>
+      </div>
+    </section>
+
+    <!-- 3. Apparence -->
+    <section class="panel">
+      <header>
+        <h2>Apparence</h2>
+        <p>Police, couleur de chaque élément et luminosité du fond.</p>
+      </header>
+      <div class="fields">
+        <label class="field">
+          <span class="lbl">Police</span>
+          <select name="cardFont">
+            <% fonts.forEach(f => { %>
+              <option value="<%= f.key %>" <%= f.key === card.font ? 'selected' : '' %>><%= f.label %></option>
+            <% }) %>
+          </select>
+        </label>
+
+        <div class="colors">
+          <label class="field">
+            <span class="lbl">Titre</span>
+            <span class="swatch"><input type="color" name="colorTitle" value="<%= card.colors.title %>"><code class="hex"><%= card.colors.title %></code></span>
+          </label>
+          <label class="field">
+            <span class="lbl">Nom</span>
+            <span class="swatch"><input type="color" name="colorName" value="<%= card.colors.name %>"><code class="hex"><%= card.colors.name %></code></span>
+          </label>
+          <label class="field">
+            <span class="lbl">Ligne du bas</span>
+            <span class="swatch"><input type="color" name="colorFooter" value="<%= card.colors.footer %>"><code class="hex"><%= card.colors.footer %></code></span>
+          </label>
+          <label class="field">
+            <span class="lbl">Cercle de l'avatar</span>
+            <span class="swatch"><input type="color" name="colorRing" value="<%= card.colors.ring %>"><code class="hex"><%= card.colors.ring %></code></span>
+          </label>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <span class="lbl">Assombrissement du fond</span>
+            <span class="val"><span id="overlay-val"><%= card.overlay %></span> %</span>
+          </div>
+          <input type="range" name="overlay" min="0" max="80" step="5" value="<%= card.overlay %>">
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Image de fond -->
+    <section class="panel">
+      <header>
+        <h2>Image de fond</h2>
+        <p>PNG, JPG ou WebP, 5 Mo max. Taille idéale : 1024 × 450 px (sinon recadrage au centre). Le changement s'applique immédiatement, et uniquement à cette page.</p>
+      </header>
+      <div class="actions">
+        <button class="btn ghost" type="button" id="bg-upload">Changer l'image</button>
+        <button class="btn ghost" type="button" id="bg-remove" <%= hasBg ? '' : 'hidden' %>>Revenir à l'image par défaut</button>
+      </div>
+      <input type="file" id="bg-file" accept="image/png,image/jpeg,image/webp" hidden>
+      <p class="tiny" id="bg-status"></p>
+    </section>
+
+    <!-- Barre d'enregistrement -->
+    <div class="savebar">
+      <button class="btn primary" type="submit">Enregistrer</button>
+      <button class="btn ghost" type="button" id="reset-card">Réinitialiser la carte</button>
+      <span class="hint">Pense à enregistrer pour appliquer les changements au serveur.</span>
+    </div>
+  </form>
+
+  <!-- Aperçu -->
+  <aside class="preview-col">
+    <div class="panel">
+      <header>
+        <h2>Aperçu en direct</h2>
+        <p><%= pg.audience %></p>
+      </header>
+
+      <div class="discord-msg">
+        <div class="who">Aiby <span class="tag">APP</span></div>
+        <div id="preview-text"
+             data-display="<%= me.display %>"
+             data-username="<%= me.username %>"
+             data-server="<%= guild.name %>"
+             data-count="<%= guild.memberCount %>"
+             data-mention="<%= pg.mention ? '1' : '0' %>"></div>
+        <img id="card-img" class="card-preview" alt="Aperçu de la carte"
+             src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+        <p class="tiny" id="card-status"></p>
+      </div>
+
+      <form method="post" action="<%= base %>/test">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn ghost block" type="submit">Envoyer un message de test</button>
+      </form>
+      <p class="tiny muted">Le test utilise la configuration <strong>enregistrée</strong> : clique d'abord sur « Enregistrer ».</p>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/welcome.js" defer></script>
+<%- include('partials/guild-foot') %>

@@ -1,0 +1,199 @@
+<%- include('partials/guild-head', { title: 'Journal', guild, active }) %>
+<%
+  const n = (v) => Number(v || 0).toLocaleString('fr-FR');
+  const statusLabel = { done: 'Livré', pending: 'À livrer', refunded: 'Remboursé' };
+  const statusClass = { done: 'on', pending: 'soon', refunded: 'off' };
+  const groups = {};
+  Object.entries(types).forEach(([key, t]) => { (groups[t.group] = groups[t.group] || []).push([key, t]); });
+%>
+
+<div class="page-head">
+  <div>
+    <h1>📜 Journal</h1>
+    <p class="muted">Tous les mouvements de <%= cfg.currency.name %> et toutes les actions de la <a class="link" href="<%= shopAdmin %>">boutique</a>, gardés 1 an.</p>
+  </div>
+</div>
+
+<% if (auditMissing) { %>
+  <div class="alert warning">Aiby n’a pas la permission « Voir les logs du serveur » : il ne peut pas savoir qui supprime les messages. Ajoute-la à son rôle dans les paramètres du serveur.</div>
+<% } %>
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+
+<!-- Recherche -->
+<form method="get" action="<%= base %>" class="panel settings log-search" id="log-search">
+  <div class="presets">
+    <% presets.forEach(p => { %><a class="chip-link" href="<%= p.url %>"><%= p.label %></a><% }) %>
+  </div>
+
+  <div class="search-grid">
+    <label class="field">
+      <span class="lbl">Membre</span>
+      <input type="text" name="member" value="<%= form.member %>" placeholder="Pseudo, mention ou ID">
+    </label>
+    <label class="field">
+      <span class="lbl">Article ou note</span>
+      <input type="text" name="item" value="<%= form.item %>" placeholder="Ex. : VIP, #général…">
+    </label>
+    <label class="field">
+      <span class="lbl">Origine</span>
+      <select name="actor">
+        <option value="">Tout</option>
+        <option value="system" <%= form.actor === 'system' ? 'selected' : '' %>>Automatique (gains, achats…)</option>
+        <option value="staff" <%= form.actor === 'staff' ? 'selected' : '' %>>Fait par le staff</option>
+        <option value="self" <%= form.actor === 'self' ? 'selected' : '' %>>Fait par le membre lui-même</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="lbl">Fait par</span>
+      <input type="text" name="by" value="<%= form.by %>" placeholder="Pseudo ou ID d’un membre du staff">
+    </label>
+    <label class="field">
+      <span class="lbl">Du</span>
+      <input type="date" name="from" value="<%= form.from %>">
+    </label>
+    <label class="field">
+      <span class="lbl">Au</span>
+      <input type="date" name="to" value="<%= form.to %>">
+    </label>
+    <label class="field">
+      <span class="lbl">Montant min</span>
+      <input type="number" name="min" min="0" value="<%= form.min ?? '' %>" placeholder="0">
+    </label>
+    <label class="field">
+      <span class="lbl">Montant max</span>
+      <input type="number" name="max" min="0" value="<%= form.max ?? '' %>" placeholder="∞">
+    </label>
+    <label class="field">
+      <span class="lbl">Statut d’achat</span>
+      <select name="status">
+        <option value="">Tous</option>
+        <% Object.entries(statusLabel).forEach(([k, l]) => { %>
+          <option value="<%= k %>" <%= form.status === k ? 'selected' : '' %>><%= l %></option>
+        <% }) %>
+      </select>
+    </label>
+    <label class="field">
+      <span class="lbl">Tri</span>
+      <select name="sort">
+        <% Object.entries(sorts).forEach(([k, l]) => { %>
+          <option value="<%= k %>" <%= form.sort === k ? 'selected' : '' %>><%= l %></option>
+        <% }) %>
+      </select>
+    </label>
+  </div>
+
+  <div class="field">
+    <span class="lbl">Types <span class="hint">(aucun coché = tous)</span></span>
+    <div class="type-groups">
+      <% Object.entries(groups).forEach(([group, list]) => { %>
+        <div class="type-group">
+          <span class="tiny muted"><%= group %></span>
+          <div class="chips-check">
+            <% list.forEach(([key, t]) => { %>
+              <label class="check-chip">
+                <input type="checkbox" name="type" value="<%= key %>" <%= form.types.includes(key) ? 'checked' : '' %>>
+                <span><%= t.icon %> <%= t.label %></span>
+              </label>
+            <% }) %>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn primary" type="submit">🔎 Rechercher</button>
+    <% if (filtered) { %><a class="btn ghost" href="<%= base %>">Effacer les filtres</a><% } %>
+    <a class="btn ghost" href="<%= csvUrl %>">⬇️ Exporter en CSV</a>
+    <span class="hint">Les montants min/max portent sur la valeur absolue (un retrait de 50 compte pour 50).</span>
+  </div>
+</form>
+
+<!-- Résumé -->
+<div class="log-stats">
+  <div class="stat"><span class="tiny muted">Résultats</span><strong><%= n(stats.total) %></strong></div>
+  <div class="stat"><span class="tiny muted">Gagnés / rendus</span><strong class="plus">+<%= n(stats.gained) %></strong></div>
+  <div class="stat"><span class="tiny muted">Dépensés / perdus</span><strong class="minus">−<%= n(stats.lost) %></strong></div>
+  <div class="stat"><span class="tiny muted">Membres concernés</span><strong><%= n(stats.members) %></strong></div>
+</div>
+
+<!-- Résultats -->
+<section class="panel log-panel">
+  <% if (!rows.length) { %>
+    <p class="muted">Aucune entrée ne correspond à cette recherche.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="logs">
+        <thead>
+          <tr><th>Date</th><th>Type</th><th>Membre</th><th class="num">Montant</th><th class="num">Solde après</th><th>Détails</th><th>Par</th><th></th></tr>
+        </thead>
+        <tbody>
+          <% rows.forEach(r => { %>
+            <tr>
+              <td class="nowrap tiny"><%= r.date %></td>
+              <td class="nowrap"><span class="type-tag t-<%= r.type %>"><%= r.t.icon %> <%= r.t.label %></span></td>
+              <td>
+                <% if (r.user_id) { %>
+                  <a class="who-cell" href="<%= r.memberLink %>" title="Voir tout l’historique de ce membre">
+                    <% if (r.avatar) { %><img src="<%= r.avatar %>" alt=""><% } else { %><span class="ph small"><%= r.userName.charAt(0) %></span><% } %>
+                    <span><%= r.userName %></span>
+                  </a>
+                <% } else { %><span class="muted">Tout le serveur</span><% } %>
+              </td>
+              <td class="num nowrap <%= r.amount > 0 ? 'plus' : r.amount < 0 ? 'minus' : 'muted' %>"><%= r.amount > 0 ? '+' : r.amount < 0 ? '−' : '' %><%= n(Math.abs(r.amount)) %></td>
+              <td class="num nowrap muted"><%= r.balance_after === null ? '—' : n(r.balance_after) %></td>
+              <td class="details">
+                <% if (r.item_name) { %>
+                  <strong><%= r.item_name %></strong>
+                  <% if (r.purchase_status && r.type === 'purchase') { %><span class="badge <%= statusClass[r.purchase_status] %>"><%= statusLabel[r.purchase_status] %></span><% } %>
+                <% } %>
+                <% if (r.note) { %><span class="tiny muted"><%= r.note %></span><% } %>
+              </td>
+              <td class="nowrap tiny">
+                <% if (r.actorSelf) { %>
+                  <span class="muted">Lui-même</span>
+                <% } else if (r.actorName) { %>
+                  <a class="who-cell staff" href="<%= r.actorLink %>" title="Voir tout ce qu’a fait ce membre du staff">
+                    <% if (r.actorAvatar) { %><img src="<%= r.actorAvatar %>" alt=""><% } else { %><span class="ph small"><%= r.actorName.charAt(0) %></span><% } %>
+                    <span>🛡️ <%= r.actorName %></span>
+                  </a>
+                <% } else { %>
+                  <span class="muted">Automatique</span>
+                <% } %>
+              </td>
+              <td class="nowrap">
+                <% if (r.type === 'purchase' && r.purchase_id && r.purchase_status && r.purchase_status !== 'refunded') { %>
+                  <div class="row-actions">
+                    <% if (r.purchase_status === 'pending') { %>
+                      <form method="post" action="<%= shopAdmin %>/purchases/<%= r.purchase_id %>/deliver" class="inline">
+                        <input type="hidden" name="_csrf" value="<%= csrf %>">
+                        <input type="hidden" name="back" value="<%= current %>">
+                        <button class="btn ghost small" type="submit" title="Marquer comme livré">📦</button>
+                      </form>
+                    <% } %>
+                    <form method="post" action="<%= shopAdmin %>/purchases/<%= r.purchase_id %>/refund" class="inline confirm-refund">
+                      <input type="hidden" name="_csrf" value="<%= csrf %>">
+                      <input type="hidden" name="back" value="<%= current %>">
+                      <button class="btn ghost small" type="submit" title="Rembourser">↩️</button>
+                    </form>
+                  </div>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <% if (prevUrl) { %><a class="btn ghost" href="<%= prevUrl %>">← Précédent</a><% } else { %><span></span><% } %>
+      <span class="tiny muted">Page <%= page %> / <%= pages %></span>
+      <% if (nextUrl) { %><a class="btn ghost" href="<%= nextUrl %>">Suivant →</a><% } else { %><span></span><% } %>
+    </div>
+  <% } %>
+</section>
+
+<script src="/static/economy-logs.js" defer></script>
+<%- include('partials/guild-foot') %>

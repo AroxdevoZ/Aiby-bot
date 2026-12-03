@@ -1,0 +1,176 @@
+<%- include('partials/guild-head', { title: 'Boutique', guild, active }) %>
+<%
+  const money = (n) => `${Number(n).toLocaleString('fr-FR')} ${cfg.currency.name}`;
+%>
+
+<div class="page-head">
+  <div>
+    <h1>🛒 Boutique</h1>
+    <p class="muted">Les membres dépensent leurs <%= cfg.currency.name %> directement sur Discord, avec <code>/boutique</code> ou le bouton du panneau.</p>
+  </div>
+  <span class="badge <%= cfg.enabled && cfg.shop.enabled ? 'on' : 'off' %>"><%= cfg.enabled && cfg.shop.enabled ? 'Ouverte' : 'Fermée' %></span>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+<% if (!cfg.enabled) { %>
+  <div class="alert warning">Le module <a class="link" href="<%= economyUrl %>">Coins</a> est désactivé : la boutique reste fermée tant qu’il ne l’est pas.</div>
+<% } %>
+
+<div class="cols">
+  <div class="settings">
+    <!-- Réglages -->
+    <form method="post" action="<%= base %>" class="panel settings">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <header>
+        <h2>Réglages</h2>
+        <p>Tout se passe dans un message que seul le membre voit : liste des articles, fiche, bouton Acheter.</p>
+      </header>
+      <div class="fields">
+        <label class="toggle">
+          <input type="checkbox" name="shopEnabled" <%= cfg.shop.enabled ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Ouvrir la boutique</span>
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Titre</span>
+            <input type="text" name="shopTitle" maxlength="60" required value="<%= cfg.shop.title %>">
+          </label>
+          <label class="field">
+            <span class="lbl">Salon des achats</span>
+            <select name="logChannelId">
+              <option value="">— Aucun —</option>
+              <% textChannels.forEach(c => { %>
+                <option value="<%= c.id %>" <%= c.id === cfg.shop.logChannelId ? 'selected' : '' %>>#<%= c.name %></option>
+              <% }) %>
+            </select>
+            <span class="hint">Aiby y annonce chaque achat (pratique pour livrer les articles sans rôle).</span>
+          </label>
+        </div>
+        <label class="field">
+          <span class="lbl">Description</span>
+          <textarea name="shopDescription" rows="2" maxlength="500" placeholder="Bienvenue dans la boutique du serveur !"><%= cfg.shop.description %></textarea>
+        </label>
+        <div class="actions"><button class="btn primary" type="submit">Enregistrer les réglages</button></div>
+      </div>
+    </form>
+
+    <!-- Panneau Discord -->
+    <section class="panel">
+      <header>
+        <h2>Panneau sur Discord</h2>
+        <p>Un message avec la liste des articles et un bouton « Ouvrir la boutique ». Il se met à jour tout seul quand tu modifies les articles.</p>
+      </header>
+      <div class="fields">
+        <form method="post" action="<%= base %>/panel" class="panel-row settings">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <select name="panelChannelId" aria-label="Salon du panneau">
+            <option value="">— Choisir un salon —</option>
+            <% textChannels.forEach(c => { %>
+              <option value="<%= c.id %>" <%= c.id === cfg.shop.panel.channelId ? 'selected' : '' %>>#<%= c.name %></option>
+            <% }) %>
+          </select>
+          <button class="btn primary" type="submit"><%= panelUrl ? 'Mettre à jour' : 'Publier' %></button>
+        </form>
+        <% if (panelUrl) { %>
+          <div class="panel-row">
+            <a class="btn ghost" href="<%= panelUrl %>" target="_blank" rel="noopener">Voir sur Discord ↗</a>
+            <form method="post" action="<%= base %>/panel/delete" class="inline">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <button class="btn danger" type="submit">Retirer le panneau</button>
+            </form>
+          </div>
+        <% } %>
+        <span class="hint">Facultatif : <code>/boutique</code> marche aussi sans panneau. Choisir un autre salon déplace le panneau.</span>
+      </div>
+    </section>
+
+    <!-- Articles -->
+    <section class="panel">
+      <header>
+        <h2>Articles (<%= items.length %>/<%= maxItems %>)</h2>
+        <p>Avec un rôle, Aiby le donne tout de suite après l’achat. Sans rôle, l’achat est noté « à livrer » et c’est au staff de le livrer.</p>
+      </header>
+
+      <% if (!items.length) { %>
+        <p class="muted">Aucun article pour le moment. Ajoute le premier ci-dessous.</p>
+      <% } %>
+      <ul class="items shop-items">
+        <% items.forEach(it => { %>
+          <li class="item" id="item-<%= it.id %>">
+            <form method="post" action="<%= base %>/items/<%= it.id %>" class="settings item-edit">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <div class="item-top">
+                <span class="item-emoji"><%= it.emoji || '📦' %></span>
+                <strong><%= it.name %></strong>
+                <span class="badge <%= it.enabled ? 'on' : 'off' %>"><%= it.enabled ? 'En vente' : 'Masqué' %></span>
+                <% if (it.stock !== null) { %><span class="tiny muted">· stock : <%= it.stock %></span><% } %>
+              </div>
+              <% if (it.problem) { %><p class="warn-text tiny">⚠️ <%= it.problem %></p><% } %>
+              <%- include('partials/shop-item-fields', { it, roles }) %>
+              <div class="actions">
+                <button class="btn primary" type="submit">Enregistrer</button>
+                <button class="btn danger" type="submit" form="del-<%= it.id %>">Supprimer</button>
+              </div>
+            </form>
+            <form method="post" action="<%= base %>/items/<%= it.id %>/delete" id="del-<%= it.id %>" class="inline confirm-delete" data-name="<%= it.name %>">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+            </form>
+          </li>
+        <% }) %>
+      </ul>
+    </section>
+
+    <!-- Nouvel article -->
+    <% if (items.length < maxItems) { %>
+      <form method="post" action="<%= base %>/items/new" class="panel settings">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <header>
+          <h2>Ajouter un article</h2>
+          <p>Un rôle, un avantage, un objet à livrer… tout ce que tu veux.</p>
+        </header>
+        <%- include('partials/shop-item-fields', { it: { name: '', description: '', emoji: '', price: 100, role_id: null, stock: null, per_user: null, enabled: 1 }, roles }) %>
+        <div class="actions"><button class="btn primary" type="submit">+ Ajouter l’article</button></div>
+      </form>
+    <% } %>
+  </div>
+
+  <aside class="preview-col levels-aside">
+    <div class="panel" id="achats">
+      <header>
+        <h2>Achats à livrer</h2>
+        <p><%= pending %> achat(s) en attente. L’historique complet est dans le <a class="link" href="<%= logsUrl %>">journal</a>.</p>
+      </header>
+      <% if (!purchases.length) { %>
+        <p class="muted">Rien à livrer pour le moment 🎉</p>
+      <% } else { %>
+        <ul class="purchases">
+          <% purchases.forEach(p => { %>
+            <li>
+              <div class="p-main">
+                <strong><%= p.item_name %></strong>
+                <span class="tiny muted"><%= p.name %> · <%= money(p.price) %> · <%= p.date %></span>
+              </div>
+              <div class="p-actions">
+                <form method="post" action="<%= base %>/purchases/<%= p.id %>/deliver" class="inline">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <button class="btn ghost small" type="submit">Marquer livré</button>
+                </form>
+                <form method="post" action="<%= base %>/purchases/<%= p.id %>/refund" class="inline confirm-refund">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <button class="btn ghost small" type="submit">Rembourser</button>
+                </form>
+              </div>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+      <div class="actions top-gap"><a class="btn ghost" href="<%= logsUrl %>">📜 Ouvrir le journal</a></div>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/shop-admin.js" defer></script>
+<%- include('partials/guild-foot') %>

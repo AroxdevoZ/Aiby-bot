@@ -1,9 +1,10 @@
 <%- include('partials/guild-head', { title: feed ? (feed.title || 'Flux RSS') : 'Nouveau flux RSS', guild, active }) %>
 
-<a class="crumb" href="<%= base %>">← Tous les flux</a>
+<a class="crumb" href="<%= base %>"><%- icon('arrow-left') %> Tous les flux</a>
 <div class="page-head">
-  <div>
-    <h1>📰 <%= feed ? (feed.title || 'Flux RSS') : 'Nouveau flux RSS' %></h1>
+  <div class="head-main">
+    <span class="head-icon"><%- icon('rss') %></span>
+    <h1><%= feed ? (feed.title || 'Flux RSS') : 'Nouveau flux RSS' %></h1>
     <p class="muted">
       <% if (feed) { %>
         <% if (feed.last_check) { %>Dernière vérification : <%= new Date(feed.last_check * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }) %>.<% } %>

@@ -4,8 +4,9 @@
 %>
 
 <div class="page-head">
-  <div>
-    <h1>🛒 Boutique</h1>
+  <div class="head-main">
+    <span class="head-icon"><%- icon('shopping-bag') %></span>
+    <h1>Boutique</h1>
     <p class="muted">Les membres dépensent leurs <%= cfg.currency.name %> directement sur Discord, avec <code>/boutique</code> ou le bouton du panneau.</p>
   </div>
   <span class="badge <%= cfg.enabled && cfg.shop.enabled ? 'on' : 'off' %>"><%= cfg.enabled && cfg.shop.enabled ? 'Ouverte' : 'Fermée' %></span>
@@ -76,7 +77,7 @@
         </form>
         <% if (panelUrl) { %>
           <div class="panel-row">
-            <a class="btn ghost" href="<%= panelUrl %>" target="_blank" rel="noopener">Voir sur Discord ↗</a>
+            <a class="btn ghost" href="<%= panelUrl %>" target="_blank" rel="noopener">Voir sur Discord <%- icon('external') %></a>
             <form method="post" action="<%= base %>/panel/delete" class="inline">
               <input type="hidden" name="_csrf" value="<%= csrf %>">
               <button class="btn danger" type="submit">Retirer le panneau</button>
@@ -103,12 +104,12 @@
             <form method="post" action="<%= base %>/items/<%= it.id %>" class="settings item-edit">
               <input type="hidden" name="_csrf" value="<%= csrf %>">
               <div class="item-top">
-                <span class="item-emoji"><%= it.emoji || '📦' %></span>
+                <span class="item-emoji"><% if (it.emoji) { %><%= it.emoji %><% } else { %><%- icon('package') %><% } %></span>
                 <strong><%= it.name %></strong>
                 <span class="badge <%= it.enabled ? 'on' : 'off' %>"><%= it.enabled ? 'En vente' : 'Masqué' %></span>
                 <% if (it.stock !== null) { %><span class="tiny muted">· stock : <%= it.stock %></span><% } %>
               </div>
-              <% if (it.problem) { %><p class="warn-text tiny">⚠️ <%= it.problem %></p><% } %>
+              <% if (it.problem) { %><p class="warn-text tiny"><%- icon('alert') %> <%= it.problem %></p><% } %>
               <%- include('partials/shop-item-fields', { it, roles }) %>
               <div class="actions">
                 <button class="btn primary" type="submit">Enregistrer</button>
@@ -144,7 +145,7 @@
         <p><%= pending %> achat(s) en attente. L’historique complet est dans le <a class="link" href="<%= logsUrl %>">journal</a>.</p>
       </header>
       <% if (!purchases.length) { %>
-        <p class="muted">Rien à livrer pour le moment 🎉</p>
+        <p class="muted">Rien à livrer pour le moment.</p>
       <% } else { %>
         <ul class="purchases">
           <% purchases.forEach(p => { %>
@@ -167,7 +168,7 @@
           <% }) %>
         </ul>
       <% } %>
-      <div class="actions top-gap"><a class="btn ghost" href="<%= logsUrl %>">📜 Ouvrir le journal</a></div>
+      <div class="actions top-gap"><a class="btn ghost" href="<%= logsUrl %>"><%- icon('file-text') %> Ouvrir les logs</a></div>
     </div>
   </aside>
 </div>

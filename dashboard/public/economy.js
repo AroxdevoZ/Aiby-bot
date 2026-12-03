@@ -28,7 +28,7 @@ function human(sec) {
 function syncCooldown() {
   const sec = Math.round(Number(cdValue.value || 0) * UNITS[cdUnit.value]);
   cdHint.textContent = sec > MAX
-    ? '⚠️ 24 heures maximum.'
+    ? '24 heures maximum.'
     : `Un membre gagne des coins au plus une fois toutes les ${human(sec)}. Les messages envoyés entre deux ne rapportent rien.`;
   if (sec === 0) cdHint.textContent = `Délai : ${human(0)}.`;
 }
@@ -61,8 +61,8 @@ fileInput.addEventListener('change', async () => {
   const file = fileInput.files[0];
   fileInput.value = '';
   if (!file) return;
-  if (!ALLOWED.includes(file.type)) { status.textContent = '❌ Format non supporté (PNG, JPG ou WebP).'; return; }
-  if (file.size > 5 * 1024 * 1024) { status.textContent = '❌ Image trop lourde (5 Mo maximum).'; return; }
+  if (!ALLOWED.includes(file.type)) { status.textContent = 'Format non supporté (PNG, JPG ou WebP).'; return; }
+  if (file.size > 5 * 1024 * 1024) { status.textContent = 'Image trop lourde (5 Mo maximum).'; return; }
 
   status.textContent = 'Envoi en cours…';
   try {
@@ -72,15 +72,15 @@ fileInput.addEventListener('change', async () => {
       body: file,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { status.textContent = '❌ ' + (data.error || `Erreur ${res.status}`); return; }
+    if (!res.ok) { status.textContent = '' + (data.error || `Erreur ${res.status}`); return; }
     img.src = data.url;
     img.hidden = false;
     ph.hidden = true;
     removeBtn.hidden = false;
-    status.textContent = '✅ Logo mis à jour.';
+    status.textContent = 'Logo mis à jour.';
   } catch (err) {
     console.error(err);
-    status.textContent = '❌ Échec de l’envoi.';
+    status.textContent = 'Échec de l’envoi.';
   }
 });
 
@@ -93,9 +93,9 @@ removeBtn.addEventListener('click', async () => {
     img.removeAttribute('src');
     ph.hidden = false;
     removeBtn.hidden = true;
-    status.textContent = '✅ Logo retiré.';
+    status.textContent = 'Logo retiré.';
   } catch (err) {
     console.error(err);
-    status.textContent = '❌ Impossible de retirer le logo.';
+    status.textContent = 'Impossible de retirer le logo.';
   }
 });

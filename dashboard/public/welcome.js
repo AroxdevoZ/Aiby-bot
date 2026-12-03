@@ -50,7 +50,7 @@ async function refreshCard() {
       cardStatus.textContent =
         res.status === 429
           ? '⏳ Trop de modifications d’un coup, patiente quelques secondes.'
-          : `⚠️ Aperçu indisponible (erreur ${res.status}). Regarde le terminal du bot.`;
+          : `Aperçu indisponible (erreur ${res.status}). Regarde le terminal du bot.`;
       return;
     }
     cardStatus.textContent = '';
@@ -60,7 +60,7 @@ async function refreshCard() {
     currentUrl = url;
   } catch (err) {
     if (err.name !== 'AbortError') {
-      cardStatus.textContent = '⚠️ Impossible de générer l’aperçu.';
+      cardStatus.textContent = 'Impossible de générer l’aperçu.';
       console.error(err);
     }
   }
@@ -109,11 +109,11 @@ fileInput.addEventListener('change', async () => {
   fileInput.value = '';
   if (!file) return;
   if (!ALLOWED.includes(file.type)) {
-    bgStatus.textContent = '❌ Format non supporté (PNG, JPG ou WebP).';
+    bgStatus.textContent = 'Format non supporté (PNG, JPG ou WebP).';
     return;
   }
   if (file.size > MAX_SIZE) {
-    bgStatus.textContent = '❌ Image trop lourde (5 Mo maximum).';
+    bgStatus.textContent = 'Image trop lourde (5 Mo maximum).';
     return;
   }
 
@@ -126,15 +126,15 @@ fileInput.addEventListener('change', async () => {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      bgStatus.textContent = '❌ ' + (data.error || `Erreur ${res.status}`);
+      bgStatus.textContent = '' + (data.error || `Erreur ${res.status}`);
       return;
     }
-    bgStatus.textContent = '✅ Image mise à jour.';
+    bgStatus.textContent = 'Image mise à jour.';
     removeBtn.hidden = false;
     refreshCard();
   } catch (err) {
     console.error(err);
-    bgStatus.textContent = '❌ Échec de l’envoi.';
+    bgStatus.textContent = 'Échec de l’envoi.';
   }
 });
 
@@ -143,12 +143,12 @@ removeBtn.addEventListener('click', async () => {
   try {
     const res = await fetch(`${bgUrl}/delete`, { method: 'POST', headers: { 'x-csrf-token': token() } });
     if (!res.ok) throw new Error(res.status);
-    bgStatus.textContent = '✅ Image par défaut rétablie.';
+    bgStatus.textContent = 'Image par défaut rétablie.';
     removeBtn.hidden = true;
     refreshCard();
   } catch (err) {
     console.error(err);
-    bgStatus.textContent = '❌ Impossible de rétablir l’image par défaut.';
+    bgStatus.textContent = 'Impossible de rétablir l’image par défaut.';
   }
 });
 

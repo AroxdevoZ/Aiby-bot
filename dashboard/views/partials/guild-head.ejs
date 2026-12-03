@@ -1,28 +1,82 @@
 <%- include('head', { title }) %>
-<%- include('topbar') %>
-<div class="layout">
+<%
+  const gid = guild.id;
+  const navGroups = [
+    { label: 'Pilotage', links: [
+      { key: 'overview', href: `/guild/${gid}`, icon: 'dashboard', text: "Vue d'ensemble" },
+      { key: 'custombot', href: `/guild/${gid}/custom-bot`, icon: 'bot', text: 'Bot personnalisé' },
+    ] },
+    { label: 'Accueil', links: [
+      { key: 'welcome', href: `/guild/${gid}/welcome`, icon: 'user-plus', text: 'Bienvenue' },
+      { key: 'goodbye', href: `/guild/${gid}/goodbye`, icon: 'user-minus', text: 'Au revoir' },
+    ] },
+    { label: 'Essentiels', links: [
+      { key: 'roles', href: `/guild/${gid}/roles`, icon: 'list-checks', text: 'Rôles réaction' },
+    ] },
+    { label: 'Engagement', links: [
+      { key: 'levels', href: `/guild/${gid}/levels`, icon: 'trending-up', text: 'Niveaux' },
+      { key: 'economy', href: `/guild/${gid}/economy`, icon: 'coins', text: 'Coins' },
+      { key: 'shop', href: `/guild/${gid}/shop`, icon: 'shopping-bag', text: 'Boutique' },
+    ] },
+    { label: 'Intégrations', links: [
+      { key: 'rss', href: `/guild/${gid}/rss`, icon: 'rss', text: 'Flux RSS' },
+      { key: 'search', icon: 'search', text: 'Recherche', soon: true },
+    ] },
+    { label: 'Logs', links: [
+      { key: 'ecologs', href: `/guild/${gid}/economy/logs`, icon: 'file-text', text: 'Coins' },
+    ] },
+  ];
+  const currentGroup = navGroups.find((g) => g.links.some((l) => l.key === active));
+  const current = currentGroup && currentGroup.links.find((l) => l.key === active);
+%>
+<div class="app">
   <aside class="sidebar">
-    <a class="guild-id" href="/guild/<%= guild.id %>">
+    <a class="brand" href="/servers">
+      <img class="brand-mark" src="/static/icons/logo-96.png" alt="" width="44" height="44">
+      <span class="brand-text"><strong>Aiby</strong><small>Dashboard</small></span>
+    </a>
+
+    <a class="guild-switch" href="/servers" title="Changer de serveur">
       <% if (guild.icon) { %>
         <img src="<%= guild.icon %>" alt="">
       <% } else { %>
         <span class="ph"><%= guild.name.charAt(0) %></span>
       <% } %>
-      <strong><%= guild.name %></strong>
+      <span class="gs-text">
+        <strong><%= guild.name %></strong>
+        <% if (guild.memberCount != null) { %><small><%= Number(guild.memberCount).toLocaleString('fr-FR') %> membres</small><% } %>
+      </span>
+      <%- icon('chevrons-up-down', 'gs-caret') %>
     </a>
+
     <nav>
-      <a class="<%= active === 'overview' ? 'on' : '' %>" href="/guild/<%= guild.id %>">🏠 Vue d'ensemble</a>
-      <a class="<%= active === 'custombot' ? 'on' : '' %>" href="/guild/<%= guild.id %>/custom-bot">🤖 Bot personnalisé</a>
-      <a class="<%= active === 'welcome' ? 'on' : '' %>" href="/guild/<%= guild.id %>/welcome">👋 Bienvenue</a>
-      <a class="<%= active === 'goodbye' ? 'on' : '' %>" href="/guild/<%= guild.id %>/goodbye">🚪 Au revoir</a>
-      <a class="<%= active === 'roles' ? 'on' : '' %>" href="/guild/<%= guild.id %>/roles">🎭 Reaction Rôles</a>
-      <a class="<%= active === 'levels' ? 'on' : '' %>" href="/guild/<%= guild.id %>/levels">📈 Niveaux</a>
-      <a class="<%= active === 'economy' ? 'on' : '' %>" href="/guild/<%= guild.id %>/economy">🪙 Coins</a>
-      <a class="<%= active === 'shop' ? 'on' : '' %>" href="/guild/<%= guild.id %>/shop">🛒 Boutique</a>
-      <a class="<%= active === 'ecologs' ? 'on' : '' %>" href="/guild/<%= guild.id %>/economy/logs">📜 Journal</a>
-      <a class="<%= active === 'rss' ? 'on' : '' %>" href="/guild/<%= guild.id %>/rss">📰 Flux RSS</a>
-      <span class="soon">🔎 Recherche <em>bientôt</em></span>
+      <% navGroups.forEach(g => { %>
+        <div class="nav-group">
+          <span class="nav-label"><%= g.label %></span>
+          <% g.links.forEach(l => { %>
+            <% if (l.soon) { %>
+              <span class="nav-link soon"><%- icon(l.icon) %><span><%= l.text %></span><em>Bientôt</em></span>
+            <% } else { %>
+              <a class="nav-link <%= active === l.key ? 'on' : '' %>" href="<%= l.href %>"><%- icon(l.icon) %><span><%= l.text %></span></a>
+            <% } %>
+          <% }) %>
+        </div>
+      <% }) %>
     </nav>
-    <a class="back" href="/servers">← Changer de serveur</a>
   </aside>
-  <main class="content">
+
+  <div class="main">
+    <header class="topbar">
+      <nav class="crumbs" aria-label="Fil d'Ariane">
+        <a href="/guild/<%= gid %>"><%= guild.name %></a>
+        <%- icon('chevron-right', 'sep') %>
+        <% if (currentGroup && active !== 'overview') { %>
+          <span class="crumb-group"><%= currentGroup.label %></span>
+          <%- icon('chevron-right', 'sep') %>
+        <% } %>
+        <span><%= current ? current.text : title %></span>
+      </nav>
+      <div class="spacer"></div>
+      <%- include('usermenu') %>
+    </header>
+    <main class="content">

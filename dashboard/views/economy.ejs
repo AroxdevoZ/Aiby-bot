@@ -1,8 +1,9 @@
 <%- include('partials/guild-head', { title: 'Coins', guild, active }) %>
 
 <div class="page-head">
-  <div>
-    <h1>🪙 Coins</h1>
+  <div class="head-main">
+    <span class="head-icon"><%- icon('coins') %></span>
+    <h1>Coins</h1>
     <p class="muted">Les membres gagnent des <%= cfg.currency.name %> en écrivant et en vocal, puis les dépensent dans la <a class="link" href="<%= shopAdmin %>">boutique</a>.</p>
   </div>
   <span class="badge <%= cfg.enabled ? 'on' : 'off' %>"><%= cfg.enabled ? 'Activé' : 'Désactivé' %></span>
@@ -218,7 +219,7 @@
           <% channels.forEach(c => { %>
             <label class="pick">
               <input type="checkbox" name="noCoinChannelIds" value="<%= c.id %>" <%= cfg.noCoinChannels.ids.includes(c.id) ? 'checked' : '' %>>
-              <span><%= c.icon %> <%= c.name %></span>
+              <span class="pick-name"><%- icon(c.icon) %><%= c.name %></span>
             </label>
           <% }) %>
         </div>

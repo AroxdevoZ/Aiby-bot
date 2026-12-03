@@ -1,0 +1,16 @@
+<% if (user) { %>
+  <details class="usermenu">
+    <summary class="me">
+      <img src="<%= user.avatar %>" alt="">
+      <span class="me-name"><%= user.name %></span>
+      <%- icon('chevron-down', 'caret') %>
+    </summary>
+    <div class="menu">
+      <a href="/servers"><%- icon('grid') %> Mes serveurs</a>
+      <form method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button type="submit"><%- icon('log-out') %> Déconnexion</button>
+      </form>
+    </div>
+  </details>
+<% } %>

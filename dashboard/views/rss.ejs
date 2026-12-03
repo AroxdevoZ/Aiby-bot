@@ -1,8 +1,9 @@
 <%- include('partials/guild-head', { title: 'Flux RSS', guild, active }) %>
 
 <div class="page-head">
-  <div>
-    <h1>📰 Flux RSS</h1>
+  <div class="head-main">
+    <span class="head-icon"><%- icon('rss') %></span>
+    <h1>Flux RSS</h1>
     <p class="muted">Envoie automatiquement un message (et notifie un rôle si tu veux) quand un nouvel article est publié dans un flux RSS.</p>
   </div>
   <span class="badge <%= feeds.length ? 'on' : 'off' %>"><%= feeds.length %> / <%= max %> flux</span>
@@ -19,7 +20,7 @@
       <p>Les flux sont vérifiés toutes les 10 minutes.</p>
     </div>
     <% if (feeds.length < max) { %>
-      <a class="btn primary" href="<%= base %>/new">＋ Créer un nouveau flux RSS</a>
+      <a class="btn primary" href="<%= base %>/new"><%- icon('plus') %> Nouveau flux</a>
     <% } %>
   </header>
 
@@ -29,11 +30,11 @@
     <ul class="feeds">
       <% feeds.forEach(f => { %>
         <li class="feed-row">
-          <span class="f-icon">📰</span>
+          <span class="f-icon"><%- icon('rss') %></span>
           <a class="f-main" href="<%= base %>/<%= f.id %>">
             <strong><%= f.title %></strong>
-            <span class="f-meta"># <%= f.channelName %><% if (f.roleName) { %> · 🔔 @<%= f.roleName %><% } %></span>
-            <% if (f.error) { %><span class="tiny warn-text">⚠️ <%= f.error %></span><% } %>
+            <span class="f-meta"><%- icon('hash') %><%= f.channelName %><% if (f.roleName) { %><span class="sep-dot"></span><%- icon('bell') %>@<%= f.roleName %><% } %></span>
+            <% if (f.error) { %><span class="tiny warn-text"><%- icon('alert') %> <%= f.error %></span><% } %>
           </a>
           <span class="badge <%= !f.enabled ? 'off' : f.error ? 'err' : 'on' %>">
             <%= !f.enabled ? 'Désactivé' : f.error ? 'Erreur' : 'Actif' %>

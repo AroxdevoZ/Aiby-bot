@@ -72,7 +72,7 @@ async function refresh() {
     if (!res.ok) {
       status.textContent = res.status === 429
         ? '⏳ Trop de modifications d’un coup, patiente quelques secondes.'
-        : `⚠️ Aperçu indisponible (erreur ${res.status}).`;
+        : `Aperçu indisponible (erreur ${res.status}).`;
       return;
     }
     status.textContent = '';
@@ -81,7 +81,7 @@ async function refresh() {
     if (currentUrl) URL.revokeObjectURL(currentUrl);
     currentUrl = url;
   } catch (err) {
-    if (err.name !== 'AbortError') status.textContent = '⚠️ Impossible de générer l’aperçu.';
+    if (err.name !== 'AbortError') status.textContent = 'Impossible de générer l’aperçu.';
   }
 }
 const schedule = () => { clearTimeout(timer); timer = setTimeout(refresh, 400); };

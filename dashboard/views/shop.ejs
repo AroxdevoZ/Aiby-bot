@@ -40,7 +40,7 @@
     <div class="shop-grid">
       <% items.forEach(it => { const soldOut = it.stock !== null && it.stock <= 0; %>
         <article class="card product <%= it.blocked ? 'locked' : '' %>">
-          <div class="p-emoji"><%= it.emoji || '🎁' %></div>
+          <div class="p-emoji"><% if (it.emoji) { %><%= it.emoji %><% } else { %><%- icon('gift') %><% } %></div>
           <h2><%= it.name %></h2>
           <% if (it.description) { %><p class="muted p-desc"><%= it.description %></p><% } %>
           <div class="p-tags">
