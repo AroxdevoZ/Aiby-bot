@@ -89,6 +89,11 @@ function listView(member, cfg, page = 0) {
     );
   }
   nav.addComponents(new ButtonBuilder().setCustomId(`shop:mine:${page}`).setLabel('Mes achats').setEmoji('🧾').setStyle(ButtonStyle.Secondary));
+  // Système de Pets : les œufs s'achètent avec la même monnaie
+  const petsCfg = require('./pets/config').loadConfig(guildId);
+  if (petsCfg.enabled && require('./pets/catalog').listEggs(guildId).some((e) => e.enabled)) {
+    nav.addComponents(new ButtonBuilder().setCustomId('pet:shop').setLabel('Œufs de Pets').setEmoji('🥚').setStyle(ButtonStyle.Primary));
+  }
   components.push(nav);
   return { embeds: [embed], components, files, attachments: [] };
 }

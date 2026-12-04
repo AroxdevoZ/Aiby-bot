@@ -6,6 +6,7 @@ const levels = require('../modules/levels');
 const economy = require('../modules/economy');
 const deleteAudit = require('../modules/deleteAudit');
 const auditLog = require('../modules/auditLog');
+const pets = require('../modules/pets/interactions');
 
 module.exports = {
   name: Events.ClientReady,
@@ -18,6 +19,7 @@ module.exports = {
     if (client.isCustom) return; // le dashboard ne démarre qu'avec le bot principal
     console.log(`✅ Connecté en tant que ${client.user.tag}`);
     startDashboard(client);
+    pets.startScheduler(client); // fin automatique des Dresseurs et des Boss
     rss.start(client);
     customBots.startAll(client).catch((err) => console.error('[customBots]', err));
   },

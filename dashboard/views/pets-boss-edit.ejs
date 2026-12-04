@@ -1,0 +1,109 @@
+<%- include('partials/guild-head', { title: b ? b.name : 'Nouveau Boss', guild, active }) %>
+<%
+  const action = b ? `${base}/bosses/${b.id}` : `${base}/bosses/new`;
+  const r = b ? b.rewards : { participation: { coins: 50, exp: 100 }, attemptExp: 10, top: [{ coins: 500, exp: 300 }, { coins: 300, exp: 200 }, { coins: 150, exp: 100 }] };
+  const top = r.top || [];
+%>
+<div class="page-head">
+  <div class="head-main">
+    <a class="link tiny" href="<%= base %>/bosses"><%- icon('arrow-left') %> Tous les Boss</a>
+    <h1><%= b ? b.name : 'Nouveau Boss' %></h1>
+    <p class="muted">Modifier un modèle ne change pas un Boss déjà invoqué.</p>
+  </div>
+</div>
+
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.text %></div><% } %>
+
+<div class="cols">
+  <form method="post" action="<%= action %>" class="settings fields">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <section class="panel">
+      <header><h2>Boss</h2><p>Ses PV forment la barre de vie commune à tout le serveur.</p></header>
+      <div class="form-row">
+        <div class="form-img">
+          <div class="pet-img big" data-img-box><% if (img) { %><img src="<%= img %>" alt=""><% } else { %><%- icon('skull') %><% } %></div>
+          <% if (b) { %>
+            <div class="actions">
+              <button class="btn ghost small" type="button" data-upload="<%= base %>/image/boss/<%= b.id %>/0">Image</button>
+              <button class="btn ghost small" type="button" data-remove="<%= base %>/image/boss/<%= b.id %>/0/delete" <%= img ? '' : 'hidden' %>>Retirer</button>
+            </div><span class="tiny muted" data-status></span>
+          <% } else { %><span class="tiny muted">Image ajoutable après la création.</span><% } %>
+        </div>
+        <div class="fields">
+          <div class="grid-2">
+            <label class="field"><span class="lbl">Nom</span><input type="text" name="name" maxlength="40" required value="<%= b ? b.name : '' %>" placeholder="Dracolosse des abysses"></label>
+            <label class="field"><span class="lbl">Type</span><input type="text" name="type" maxlength="24" value="<%= b && b.type ? b.type : '' %>" placeholder="facultatif"></label>
+          </div>
+          <label class="field"><span class="lbl">Description</span><textarea name="description" rows="2" maxlength="500"><%= b ? b.description : '' %></textarea></label>
+          <div class="grid-4">
+            <label class="field"><span class="lbl">❤️ PV totaux</span><input type="number" name="hp" min="1" max="2000000000" required value="<%= b ? b.hp : 20000 %>"></label>
+            <label class="field"><span class="lbl">⚔️ ATK</span><input type="number" name="atk" min="1" required value="<%= b ? b.atk : 40 %>"></label>
+            <label class="field"><span class="lbl">🛡️ DEF</span><input type="number" name="def" min="0" required value="<%= b ? b.def : 15 %>"></label>
+            <label class="field"><span class="lbl">Difficulté</span>
+              <select name="difficulty"><% [1,2,3,4,5].forEach(n => { %><option value="<%= n %>" <%= (b ? b.difficulty : 3) === n ? 'selected' : '' %>><%= '★'.repeat(n) %><%= '☆'.repeat(5 - n) %></option><% }) %></select></label>
+          </div>
+          <div class="grid-4">
+            <label class="field"><span class="lbl">Durée (min)</span><input type="number" name="duration" min="5" max="43200" value="<%= b ? b.duration : cfg.bosses.duration %>"></label>
+            <label class="field"><span class="lbl">Tentatives / membre</span><input type="number" name="attempts" min="1" max="100" value="<%= b ? b.attempts : cfg.bosses.attempts %>"></label>
+            <label class="field"><span class="lbl">Tours / tentative</span><input type="number" name="rounds" min="1" max="100" value="<%= b ? b.rounds : cfg.bosses.rounds %>"></label>
+            <span></span>
+          </div>
+          <span class="hint">À chaque tentative, l’équipe du membre attaque le Boss pendant le nombre de tours choisi (ou jusqu’au K.O. de toute l’équipe). Les dégâts infligés sont retirés de la barre commune.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header><h2>Récompenses</h2><p>Si le Boss est vaincu, <strong>tous</strong> les participants reçoivent la récompense de participation ; les meilleurs reçoivent en plus un bonus selon leur place.</p></header>
+      <div class="fields">
+        <div class="grid-4">
+          <label class="field"><span class="lbl">🎗️ Coins participation</span><input type="number" name="part_coins" min="0" value="<%= r.participation ? r.participation.coins : 0 %>"></label>
+          <label class="field"><span class="lbl">🎗️ EXP participation</span><input type="number" name="part_exp" min="0" value="<%= r.participation ? r.participation.exp : 0 %>"></label>
+          <label class="field"><span class="lbl">⚔️ EXP par attaque</span><input type="number" name="attempt_exp" min="0" value="<%= r.attemptExp || 0 %>"><span class="hint">Donnée tout de suite, même si le Boss s’enfuit.</span></label>
+          <span></span>
+        </div>
+        <div class="table-wrap">
+          <table class="logs">
+            <thead><tr><th>Place</th><th class="num">Bonus coins</th><th class="num">Bonus EXP</th></tr></thead>
+            <tbody>
+              <% for (let n = 0; n < 10; n++) { const t = top[n] || { coins: '', exp: '' }; %>
+                <tr><td><%= ['🥇', '🥈', '🥉'][n] || `#${n + 1}` %></td>
+                  <td class="num"><input type="number" name="top<%= n %>_coins" min="0" value="<%= t.coins || '' %>" placeholder="0"></td>
+                  <td class="num"><input type="number" name="top<%= n %>_exp" min="0" value="<%= t.exp || '' %>" placeholder="0"></td></tr>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <div class="savebar"><button class="btn primary" type="submit"><%= b ? 'Enregistrer' : 'Créer le Boss' %></button></div>
+  </form>
+
+  <aside class="preview-col levels-aside">
+    <% if (b) { %>
+      <section class="panel">
+        <header><h2>Invoquer sur Discord</h2><p>Publie le Boss avec sa barre de vie et un bouton « Attaquer ».</p></header>
+        <% if (live) { %>
+          <p class="warn-text tiny"><%- icon('alert') %> <%= live.name %> est déjà en cours. <a class="link" href="<%= base %>/bosses">Termine-le d’abord</a>.</p>
+        <% } else { %>
+          <form method="post" action="<%= base %>/bosses/<%= b.id %>/summon" class="fields settings">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <select name="channelId" aria-label="Salon"><option value="">— Choisir un salon —</option>
+              <% textChannels.forEach(c => { %><option value="<%= c.id %>" <%= c.id === cfg.eventsChannelId ? 'selected' : '' %>>#<%= c.name %></option><% }) %>
+            </select>
+            <label class="field"><span class="lbl">Durée (min)</span><input type="number" name="duration" min="5" max="43200" placeholder="<%= b.duration %>"></label>
+            <button class="btn primary" type="submit" <%= cfg.enabled ? '' : 'disabled' %>>Invoquer</button>
+            <% if (!cfg.enabled) { %><span class="hint">Active d’abord le système de Pets.</span><% } %>
+          </form>
+        <% } %>
+      </section>
+      <form method="post" action="<%= base %>/bosses/<%= b.id %>/delete" class="panel confirm-delete" data-name="<%= b.name %>">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <p class="tiny muted">Supprimer ce modèle (l’historique des événements est conservé).</p>
+        <button class="btn danger" type="submit">Supprimer</button>
+      </form>
+    <% } %>
+  </aside>
+</div>
+<script src="/static/pets.js" defer></script>
+<%- include('partials/guild-foot') %>

@@ -1,0 +1,118 @@
+<%- include('partials/guild-head', { title: t ? t.name : 'Nouveau Dresseur', guild, active }) %>
+<%
+  const action = t ? `${base}/trainers/${t.id}` : `${base}/trainers/new`;
+  const team = t ? t.team : [{ name: '', speciesId: null, stage: 1, level: 5, atk: '', def: '', hp: '', type: '' }];
+  const rw = t ? t.rewards : { win: { coins: 100, exp: 150 }, lose: { coins: 10, exp: 30 } };
+  const isActive = t && t.status === 'active';
+%>
+<div class="page-head">
+  <div class="head-main">
+    <a class="link tiny" href="<%= base %>/trainers"><%- icon('arrow-left') %> Tous les Dresseurs</a>
+    <h1><%= t ? t.name : 'Nouveau Dresseur' %></h1>
+    <p class="muted"><%= isActive ? `En cours jusqu’au ${new Date(t.ends_at * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })}` : t && t.status === 'ended' ? 'Terminé : tu peux le relancer.' : 'Pas encore lancé.' %></p>
+  </div>
+  <% if (t) { %><span class="badge <%= isActive ? 'on' : 'off' %>"><%= isActive ? 'En cours' : t.status === 'ended' ? 'Terminé' : 'Brouillon' %></span><% } %>
+</div>
+
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.text %></div><% } %>
+
+<div class="cols">
+  <form method="post" action="<%= action %>" class="settings fields">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <section class="panel">
+      <header><h2>Dresseur</h2><p>Nom, image, difficulté et règles.</p></header>
+      <div class="form-row">
+        <div class="form-img">
+          <div class="pet-img big" data-img-box><% if (img) { %><img src="<%= img %>" alt=""><% } else { %><%- icon('swords') %><% } %></div>
+          <% if (t) { %>
+            <div class="actions">
+              <button class="btn ghost small" type="button" data-upload="<%= base %>/image/trainer/<%= t.id %>/0">Image</button>
+              <button class="btn ghost small" type="button" data-remove="<%= base %>/image/trainer/<%= t.id %>/0/delete" <%= img ? '' : 'hidden' %>>Retirer</button>
+            </div><span class="tiny muted" data-status></span>
+          <% } else { %><span class="tiny muted">Image ajoutable après la création.</span><% } %>
+        </div>
+        <div class="fields">
+          <div class="grid-2">
+            <label class="field"><span class="lbl">Nom</span><input type="text" name="name" maxlength="40" required value="<%= t ? t.name : '' %>" placeholder="Pierre"></label>
+            <label class="field"><span class="lbl">Difficulté</span>
+              <select name="difficulty"><% [1,2,3,4,5].forEach(n => { %><option value="<%= n %>" <%= (t ? t.difficulty : 2) === n ? 'selected' : '' %>><%= '★'.repeat(n) %><%= '☆'.repeat(5 - n) %></option><% }) %></select></label>
+          </div>
+          <label class="field"><span class="lbl">Description / réplique</span><textarea name="description" rows="2" maxlength="500" placeholder="Mes Pets sont durs comme la roche !"><%= t ? t.description : '' %></textarea></label>
+          <div class="grid-2">
+            <label class="field"><span class="lbl">Tentatives par membre</span><input type="number" name="attempts" min="1" max="100" value="<%= t ? t.attempts : cfg.trainers.attempts %>"></label>
+            <label class="field"><span class="lbl">Durée de disponibilité (min)</span><input type="number" name="duration" min="5" max="43200" value="<%= t ? t.duration : cfg.trainers.duration %>"><span class="hint">1440 = 24 h.</span></label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header><h2>Équipe (6 Pets max.)</h2><p>Les Pets se battent dans l’ordre. Choisis une espèce pour reprendre son image ; laisse ATK / DEF / PV vides pour les calculer depuis l’espèce et le niveau.</p></header>
+      <div class="fields">
+        <% for (let n = 0; n < 6; n++) { const m = team[n] || {}; %>
+          <div class="team-row <%= team[n] ? '' : 'empty' %>">
+            <span class="team-n"><%= n + 1 %></span>
+            <label class="field"><span class="lbl">Espèce</span>
+              <select name="t<%= n %>_species"><option value="">— Libre —</option>
+                <% species.forEach(s => { %><option value="<%= s.id %>" <%= m.speciesId === s.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
+              </select></label>
+            <label class="field"><span class="lbl">Forme</span>
+              <select name="t<%= n %>_stage"><% [1,2,3].forEach(st => { %><option value="<%= st %>" <%= (m.stage || 1) === st ? 'selected' : '' %>><%= STAGES[st] %></option><% }) %></select></label>
+            <label class="field"><span class="lbl">Nom</span><input type="text" name="t<%= n %>_name" maxlength="40" value="<%= m.name || '' %>" placeholder="Auto"></label>
+            <label class="field"><span class="lbl">Niv.</span><input type="number" name="t<%= n %>_level" min="1" max="1000" value="<%= m.level || '' %>"></label>
+            <label class="field"><span class="lbl">ATK</span><input type="number" name="t<%= n %>_atk" min="1" value="<%= m.atk ?? '' %>" placeholder="auto"></label>
+            <label class="field"><span class="lbl">DEF</span><input type="number" name="t<%= n %>_def" min="0" value="<%= m.def ?? '' %>" placeholder="auto"></label>
+            <label class="field"><span class="lbl">PV</span><input type="number" name="t<%= n %>_hp" min="1" value="<%= m.hp ?? '' %>" placeholder="auto"></label>
+            <label class="field"><span class="lbl">Type</span><input type="text" name="t<%= n %>_type" maxlength="24" value="<%= m.type || '' %>" placeholder="auto"></label>
+          </div>
+        <% } %>
+        <span class="hint">Une ligne sans espèce ni nom est ignorée. Après enregistrement, les stats calculées s’affichent dans les cases : vide une case pour la recalculer (après un changement de niveau, par exemple).</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header><h2>Récompenses</h2><p>Données à chaque combat. L’EXP va à chaque Pet de l’équipe du membre. Un membre qui a gagné ne peut plus affronter ce Dresseur.</p></header>
+      <div class="grid-4">
+        <label class="field"><span class="lbl">🏆 Coins</span><input type="number" name="win_coins" min="0" value="<%= rw.win ? rw.win.coins : 0 %>"></label>
+        <label class="field"><span class="lbl">🏆 EXP</span><input type="number" name="win_exp" min="0" value="<%= rw.win ? rw.win.exp : 0 %>"></label>
+        <label class="field"><span class="lbl">🎗️ Coins (défaite)</span><input type="number" name="lose_coins" min="0" value="<%= rw.lose ? rw.lose.coins : 0 %>"></label>
+        <label class="field"><span class="lbl">🎗️ EXP (défaite)</span><input type="number" name="lose_exp" min="0" value="<%= rw.lose ? rw.lose.exp : 0 %>"></label>
+      </div>
+    </section>
+    <div class="savebar"><button class="btn primary" type="submit"><%= t ? 'Enregistrer' : 'Créer le Dresseur' %></button></div>
+  </form>
+
+  <aside class="preview-col levels-aside">
+    <% if (t) { %>
+      <section class="panel">
+        <header><h2><%= isActive ? 'En cours' : 'Lancer sur Discord' %></h2><p><%= isActive ? 'Relancer remet les compteurs à zéro.' : 'Publie un message avec un bouton « Affronter ».' %></p></header>
+        <form method="post" action="<%= base %>/trainers/<%= t.id %>/launch" class="fields settings">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <select name="channelId" aria-label="Salon"><option value="">— Choisir un salon —</option>
+            <% textChannels.forEach(c => { %><option value="<%= c.id %>" <%= c.id === (t.channel_id || cfg.eventsChannelId) ? 'selected' : '' %>>#<%= c.name %></option><% }) %>
+          </select>
+          <label class="field"><span class="lbl">Durée (min)</span><input type="number" name="duration" min="5" max="43200" placeholder="<%= t.duration %>"></label>
+          <button class="btn primary" type="submit"><%= isActive ? 'Relancer' : 'Lancer' %></button>
+        </form>
+        <% if (panelUrl) { %><div class="actions top-gap"><a class="btn ghost" href="<%= panelUrl %>" target="_blank" rel="noopener">Voir sur Discord <%- icon('external') %></a></div><% } %>
+        <% if (isActive) { %>
+          <form method="post" action="<%= base %>/trainers/<%= t.id %>/end" class="actions top-gap"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn danger" type="submit">Terminer maintenant</button></form>
+        <% } %>
+      </section>
+      <% if (stats && t.status !== 'draft') { %>
+        <section class="panel">
+          <header><h2>Bilan</h2><p>Depuis le dernier lancement.</p></header>
+          <p><strong><%= stats.tries %></strong> combat(s) · <strong><%= stats.players %></strong> joueur(s) · <strong><%= stats.wins %></strong> victoire(s)</p>
+          <% if (winners.length) { %><p class="tiny muted">Vainqueurs : <%= winners.join(', ') %></p><% } %>
+        </section>
+      <% } %>
+      <form method="post" action="<%= base %>/trainers/<%= t.id %>/delete" class="panel confirm-delete" data-name="<%= t.name %>">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <p class="tiny muted">Supprimer ce Dresseur (l’historique des combats reste en base).</p>
+        <button class="btn danger" type="submit">Supprimer</button>
+      </form>
+    <% } %>
+  </aside>
+</div>
+<script src="/static/pets.js" defer></script>
+<%- include('partials/guild-foot') %>

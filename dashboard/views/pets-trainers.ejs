@@ -1,0 +1,35 @@
+<%- include('partials/guild-head', { title: 'Dresseurs', guild, active }) %>
+<%
+  const STATUS = { draft: ['off', 'Brouillon'], active: ['on', 'En cours'], ended: ['off', 'Terminé'] };
+  const now = Math.floor(Date.now() / 1000);
+%>
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('swords') %></span>
+    <h1>Dresseurs</h1>
+    <p class="muted">Des adversaires créés par le staff. Une fois lancés, les membres les affrontent avec leur équipe pendant la durée choisie.</p>
+  </div>
+  <% if (trainers.length < maxTrainers) { %><a class="btn primary" href="<%= base %>/trainers/new"><%- icon('plus') %> Nouveau Dresseur</a><% } %>
+</div>
+
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.text %></div><% } %>
+
+<% if (!trainers.length) { %>
+  <section class="panel center"><p class="muted">Aucun Dresseur pour le moment.</p><a class="btn primary" href="<%= base %>/trainers/new"><%- icon('plus') %> Créer un Dresseur</a></section>
+<% } else { %>
+  <div class="pet-grid">
+    <% trainers.forEach(t => { const st = STATUS[t.status] || STATUS.draft; %>
+      <a class="pet-tile" href="<%= base %>/trainers/<%= t.id %>">
+        <span class="pet-img"><% if (t.img) { %><img src="<%= t.img %>" alt=""><% } else { %><%- icon('swords') %><% } %></span>
+        <span class="pet-info">
+          <strong><%= t.name %></strong>
+          <span class="tiny muted"><%= '★'.repeat(t.difficulty) %><%= '☆'.repeat(5 - t.difficulty) %> · <%= t.team.length %> Pet(s) · <%= t.attempts %> tentative(s)</span>
+          <span class="tiny"><%= t.team.map(m => `${m.name} (${m.level})`).join(', ') %></span>
+          <% if (t.status !== 'draft') { %><span class="tiny muted"><%= t.stats.players %> joueur(s) · <%= t.stats.wins %> victoire(s)<%= t.status === 'active' ? ` · fin ${new Date(t.ends_at * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}` : '' %></span><% } %>
+        </span>
+        <span class="badge <%= st[0] %>"><%= st[1] %></span>
+      </a>
+    <% }) %>
+  </div>
+<% } %>
+<%- include('partials/guild-foot') %>

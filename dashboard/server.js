@@ -269,6 +269,9 @@ function startDashboard(client) {
     const eco = economy.loadConfig(guild.id);
     const shopItems = economy.listItems(guild.id).length;
     const shopPending = economy.pendingCount(guild.id);
+    const petsCfgView = require('../modules/pets/config').loadConfig(guild.id);
+    const petsTotals = require('../modules/pets/pets').totals(guild.id);
+    const petsSpecies = require('../modules/pets/catalog').listSpecies(guild.id).length;
 
     const modules = [
       {
@@ -326,6 +329,14 @@ function startDashboard(client) {
         summary: `${shopItems} article(s)${shopPending ? ` · ${shopPending} achat(s) à livrer` : ''}`,
         state: eco.enabled && eco.shop.enabled ? 'on' : 'off',
         stateLabel: eco.enabled && eco.shop.enabled ? 'Ouverte' : 'Fermée',
+      },
+      {
+        icon: 'paw',
+        name: 'Pets',
+        href: `/guild/${guild.id}/pets`,
+        summary: `${petsSpecies} espèce(s) · ${petsTotals.pets} Pet(s) chez ${petsTotals.owners} membre(s)`,
+        state: petsCfgView.enabled ? 'on' : 'off',
+        stateLabel: petsCfgView.enabled ? 'Activé' : 'Désactivé',
       },
       {
         icon: 'rss',
@@ -1877,6 +1888,15 @@ function startDashboard(client) {
         : 'Achat introuvable ou déjà traité.'
     );
     res.redirect(back);
+  });
+
+  // ---------- Pets ----------
+  require('./pets')(app, {
+    requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, list, SNOWFLAKE, guildView, nameOf,
+    channelPicker: (guild) => [...guild.channels.cache.values()]
+      .filter((c) => XP_CHANNEL_TYPES.includes(c.type))
+      .sort((a, b) => a.rawPosition - b.rawPosition || a.type - b.type)
+      .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || 'hash' })),
   });
 
   // ---------- Bot personnalisé ----------

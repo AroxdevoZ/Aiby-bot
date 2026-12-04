@@ -1,0 +1,36 @@
+<%- include('partials/guild-head', { title: 'Espèces', guild, active }) %>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('list') %></span>
+    <h1>Espèces</h1>
+    <p class="muted">Chaque espèce a 4 formes : œuf, forme de base, évolution 1 et évolution 2. Les Pets des membres changent de forme sans perdre leur progression.</p>
+  </div>
+  <% if (species.length < maxSpecies) { %><a class="btn primary" href="<%= base %>/species/new"><%- icon('plus') %> Nouvelle espèce</a><% } %>
+</div>
+
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.text %></div><% } %>
+
+<% if (!species.length) { %>
+  <section class="panel center">
+    <p class="muted">Aucune espèce pour le moment. Crée la première, puis ajoute-la dans un <a class="link" href="<%= base %>/eggs">œuf</a> pour que les membres puissent l’obtenir.</p>
+    <a class="btn primary" href="<%= base %>/species/new"><%- icon('plus') %> Créer une espèce</a>
+  </section>
+<% } else { %>
+  <div class="pet-grid">
+    <% species.forEach(s => { const r = RARITIES[s.rarity] || RARITIES.common; %>
+      <a class="pet-tile <%= s.enabled ? '' : 'off' %>" href="<%= base %>/species/<%= s.id %>">
+        <span class="pet-img"><% if (s.image) { %><img src="<%= s.image %>" alt=""><% } else { %><%- icon('paw') %><% } %></span>
+        <span class="pet-info">
+          <strong><%= r.emoji %> <%= s.name %></strong>
+          <span class="tiny muted"><code><%= s.key %></code> · <%= r.label %> · <%= typeLabel(s.type) %></span>
+          <span class="tiny"><%= s.stages.join(' → ') %></span>
+          <span class="tiny muted"><%= s.pets %> Pet(s) · <%= s.eggs.length ? s.eggs.join(', ') : 'dans aucun œuf' %></span>
+        </span>
+        <% if (!s.enabled) { %><span class="badge off">Désactivée</span><% } else if (!s.eggs.length) { %><span class="badge err">Aucun œuf</span><% } %>
+      </a>
+    <% }) %>
+  </div>
+<% } %>
+
+<%- include('partials/guild-foot') %>

@@ -1,0 +1,248 @@
+<%- include('partials/guild-head', { title: 'Pets', guild, active }) %>
+<%
+  const num = (name, value, min, max, step) => `<input type="number" name="${name}" value="${value}" min="${min}" max="${max}"${step ? ` step="${step}"` : ''}>`;
+%>
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('paw') %></span>
+    <h1>Pets</h1>
+    <p class="muted">Les membres achètent des œufs, les font éclore en discutant, font évoluer leurs créatures et les font combattre.</p>
+  </div>
+  <span class="badge <%= cfg.enabled ? 'on' : 'off' %>"><%= cfg.enabled ? 'Activé' : 'Désactivé' %></span>
+</div>
+
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.text %></div><% } %>
+<% if (!economyOn) { %><div class="alert warning">Le module <a class="link" href="/guild/<%= guild.id %>/economy">Coins</a> est désactivé : les œufs ne peuvent pas être achetés et les combats ne rapportent pas de coins.</div><% } %>
+<% if (cfg.enabled && !speciesOn) { %><div class="alert warning">Aucune espèce active : <a class="link" href="<%= base %>/species/new">crée ta première espèce</a>.</div><% } %>
+<% if (emptyEggs.length) { %><div class="alert warning">Œuf(s) sans créature, impossibles à acheter : <%= emptyEggs.join(', ') %>. <a class="link" href="<%= base %>/eggs">Choisir leur contenu</a>.</div><% } %>
+
+<div class="stats">
+  <div class="stat"><span class="stat-label">Pets des membres</span><strong><%= totals.pets.toLocaleString('fr-FR') %></strong></div>
+  <div class="stat"><span class="stat-label">Dresseurs de Pets</span><strong><%= totals.owners.toLocaleString('fr-FR') %></strong></div>
+  <div class="stat"><span class="stat-label">Espèces</span><strong><%= speciesOn %><span class="stat-total"> / <%= speciesCount %></span></strong></div>
+  <div class="stat"><span class="stat-label">Œufs en incubation</span><strong><%= (eggStats.incubating || 0).toLocaleString('fr-FR') %></strong></div>
+</div>
+
+<div class="cols">
+  <form method="post" action="<%= base %>" class="settings" id="pets-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+
+    <section class="panel">
+      <header><h2>Général</h2><p>Les commandes <code>/pet</code> ne répondent que si le système est activé. Le staff gère tout avec <code>/admin</code> ou ici.</p></header>
+      <div class="fields">
+        <label class="toggle"><input type="checkbox" name="enabled" <%= cfg.enabled ? 'checked' : '' %>><span class="slider"></span><span>Activer les Pets</span></label>
+        <div class="grid-2">
+          <label class="field"><span class="lbl">Salon des annonces</span>
+            <select name="announceChannelId"><option value="">— Salon où ça se passe —</option>
+              <% textChannels.forEach(c => { %><option value="<%= c.id %>" <%= c.id === cfg.announceChannelId ? 'selected' : '' %>>#<%= c.name %></option><% }) %>
+            </select><span class="hint">Éclosions et évolutions.</span></label>
+          <label class="field"><span class="lbl">Salon des événements</span>
+            <select name="eventsChannelId"><option value="">— Salon de la commande —</option>
+              <% textChannels.forEach(c => { %><option value="<%= c.id %>" <%= c.id === cfg.eventsChannelId ? 'selected' : '' %>>#<%= c.name %></option><% }) %>
+            </select><span class="hint">Salon proposé par défaut pour les Dresseurs et les Boss.</span></label>
+        </div>
+        <label class="field"><span class="lbl">Taille de l’équipe</span><%- num('teamSize', cfg.teamSize, 1, 6) %>
+          <span class="hint">Le Pet actif fait les duels ; toute l’équipe affronte les Dresseurs et les Boss, à tour de rôle.</span></label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header><h2>Incubation et anti-abus</h2><p>Chaque message valide fait avancer d’un cran les œufs en incubation du membre.</p></header>
+      <div class="fields">
+        <% if (!contentIntent) { %>
+          <div class="callout warning">
+            <span class="callout-icon"><%- icon('alert') %></span>
+            <div class="callout-body">
+              <strong>Anti-spam partiel</strong>
+              <p>Aiby ne lit pas le texte des messages : la longueur minimum et la détection des répétitions sont inactives. Le délai et les salons s’appliquent quand même.</p>
+              <ol>
+                <li>Sur le <a class="link" href="https://discord.com/developers/applications" target="_blank" rel="noopener">portail développeur Discord</a>, ouvre l’application de ton bot, onglet <em>Bot</em>.</li>
+                <li>Coche <strong>Message Content Intent</strong> et enregistre.</li>
+                <li>Redémarre le bot : il l’utilise automatiquement.</li>
+              </ol>
+            </div>
+          </div>
+        <% } %>
+        <div class="grid-4">
+          <label class="field"><span class="lbl">Délai (s)</span><%- num('inc_cooldown', cfg.incubation.cooldown, 0, 3600) %></label>
+          <label class="field"><span class="lbl">Longueur min.</span><%- num('inc_minLength', cfg.incubation.minLength, 0, 200) %></label>
+          <label class="field"><span class="lbl">Lettres différentes min.</span><%- num('inc_minUniqueChars', cfg.incubation.minUniqueChars, 0, 30) %></label>
+          <label class="field"><span class="lbl">Anti-répétition</span><%- num('inc_repeatWindow', cfg.incubation.repeatWindow, 0, 20) %></label>
+        </div>
+        <span class="hint">Délai : temps minimum entre deux messages comptés. Longueur : lettres et chiffres utiles (liens, mentions et emojis exclus). Anti-répétition : un message identique à l’un des N derniers ne compte pas. « lol lol lol lol » non plus.</span>
+        <div class="grid-2">
+          <label class="field"><span class="lbl">Œufs en incubation en même temps</span><%- num('inc_maxIncubating', cfg.incubation.maxIncubating, 1, 5) %></label>
+          <label class="field"><span class="lbl">Œufs en réserve max.</span><%- num('inc_maxStored', cfg.incubation.maxStored, 0, 100) %>
+            <span class="hint">Achetés en attendant qu’une place se libère.</span></label>
+        </div>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="channelsMode" value="except" <%= cfg.channels.mode === 'except' ? 'checked' : '' %>><strong>Tous les salons comptent, sauf…</strong></label>
+          <label class="choice"><input type="radio" name="channelsMode" value="only" <%= cfg.channels.mode === 'only' ? 'checked' : '' %>><strong>Seuls ces salons comptent…</strong></label>
+        </div>
+        <div class="picker-tools"><input type="text" class="picker-filter" data-target="channels-picker" placeholder="Rechercher un salon…"></div>
+        <div class="picker" id="channels-picker">
+          <% channels.forEach(c => { %>
+            <label class="pick"><input type="checkbox" name="channelIds" value="<%= c.id %>" <%= cfg.channels.ids.includes(c.id) ? 'checked' : '' %>><span class="pick-name"><%- icon(c.icon) %><%= c.name %></span></label>
+          <% }) %>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header><h2>Niveaux et évolutions</h2><p>EXP pour passer du niveau N au suivant = base + palier × (N − 1).</p></header>
+      <div class="fields">
+        <div class="grid-4">
+          <label class="field"><span class="lbl">Niveau max.</span><%- num('lv_maxLevel', cfg.levels.maxLevel, 2, 1000) %></label>
+          <label class="field"><span class="lbl">EXP de base</span><%- num('lv_expBase', cfg.levels.expBase, 1, 1000000) %></label>
+          <label class="field"><span class="lbl">Palier</span><%- num('lv_expStep', cfg.levels.expStep, 0, 1000000) %></label>
+          <label class="field"><span class="lbl">Exemple</span><input type="text" id="exp-example" readonly tabindex="-1"></label>
+        </div>
+        <div class="grid-4">
+          <label class="field"><span class="lbl">+ ATK / niveau</span><%- num('g_atk', cfg.levels.growth.atk, 0, 1000) %></label>
+          <label class="field"><span class="lbl">+ DEF / niveau</span><%- num('g_def', cfg.levels.growth.def, 0, 1000) %></label>
+          <label class="field"><span class="lbl">+ PV / niveau</span><%- num('g_hp', cfg.levels.growth.hp, 0, 10000) %></label>
+          <span></span>
+        </div>
+        <div class="grid-4">
+          <label class="field"><span class="lbl">Évolution 1 au niv.</span><%- num('lv_evo1', cfg.levels.evo1, 2, 1000) %></label>
+          <label class="field"><span class="lbl">Évolution 2 au niv.</span><%- num('lv_evo2', cfg.levels.evo2, 3, 1000) %></label>
+          <span></span><span></span>
+        </div>
+        <span class="hint">Niveaux d’évolution par défaut ; chaque espèce peut avoir les siens. Le membre choisit le moment d’évoluer avec <code>/pet evoluer</code>.</span>
+        <div class="grid-4">
+          <label class="field"><span class="lbl">Bonus ATK max.</span><%- num('b_atk', cfg.bonus.atk, 0, 100) %></label>
+          <label class="field"><span class="lbl">Bonus DEF max.</span><%- num('b_def', cfg.bonus.def, 0, 100) %></label>
+          <label class="field"><span class="lbl">Bonus PV max.</span><%- num('b_hp', cfg.bonus.hp, 0, 1000) %></label>
+          <span></span>
+        </div>
+        <span class="hint">Bonus tiré au hasard à l’éclosion : deux Pets de la même espèce ne sont jamais tout à fait identiques.</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header><h2>Combats</h2><p>Dégâts = ATK × facteur − DEF adverse × facteur, ± variation, × critique, × type. Minimum 1.</p></header>
+      <div class="fields">
+        <div class="grid-4">
+          <label class="field"><span class="lbl">Facteur ATK</span><%- num('bt_atkFactor', cfg.battle.atkFactor, 0.1, 10, 0.05) %></label>
+          <label class="field"><span class="lbl">Facteur DEF</span><%- num('bt_defFactor', cfg.battle.defFactor, 0, 10, 0.05) %></label>
+          <label class="field"><span class="lbl">Variation (± %)</span><%- num('bt_variance', cfg.battle.variance, 0, 50) %></label>
+          <label class="field"><span class="lbl">Tours max.</span><%- num('bt_maxRounds', cfg.battle.maxRounds, 2, 200) %></label>
+        </div>
+        <div class="grid-4">
+          <label class="field"><span class="lbl">Critique (%)</span><%- num('bt_critChance', cfg.battle.critChance, 0, 100) %></label>
+          <label class="field"><span class="lbl">× critique</span><%- num('bt_critMultiplier', cfg.battle.critMultiplier, 1, 10, 0.05) %></label>
+          <label class="field"><span class="lbl">× avantage de type</span><%- num('bt_typeMultiplier', cfg.battle.typeMultiplier, 1, 5, 0.05) %></label>
+          <span></span>
+        </div>
+        <label class="field"><span class="lbl">Avantages de type</span>
+          <textarea name="bt_typeChart" rows="4" maxlength="3000" placeholder="feu > plante"><%= cfg.battle.typeChart %></textarea>
+          <span class="hint">Une règle par ligne : « feu &gt; plante » = le feu fait plus de dégâts à la plante, et la plante moins au feu.</span></label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header><h2>Duels entre membres</h2><p>Récompenses pour chaque Pet actif selon le résultat. Les coins passent par le module Coins.</p></header>
+      <div class="fields">
+        <div class="choices">
+          <label class="choice"><input type="radio" name="pvp_mode" value="turn" <%= cfg.pvp.mode === 'turn' ? 'checked' : '' %>><strong>Tour par tour</strong><span class="hint">Chaque joueur choisit : attaquer, utiliser un objet ou abandonner.</span></label>
+          <label class="choice"><input type="radio" name="pvp_mode" value="auto" <%= cfg.pvp.mode === 'auto' ? 'checked' : '' %>><strong>Automatique</strong><span class="hint">Le combat se joue tout seul, en quelques secondes.</span></label>
+        </div>
+        <div class="field"><span class="lbl">Salons des duels</span>
+          <div class="picker small-picker">
+            <% textChannels.forEach(c => { %>
+              <label class="pick"><input type="checkbox" name="pvp_channelIds" value="<%= c.id %>" <%= cfg.pvp.channelIds.includes(c.id) ? 'checked' : '' %>><span class="pick-name"><%- icon('hash') %><%= c.name %></span></label>
+            <% }) %>
+          </div>
+          <span class="hint">Coche le ou les salons où <code>/pet duel</code> est autorisé. Aucun coché = partout.</span></div>
+        <label class="field"><span class="lbl">Temps pour jouer son tour (s)</span><%- num('pvp_turnTimeout', cfg.pvp.turnTimeout, 15, 600) %>
+          <span class="hint">Passé ce délai, le Pet attaque tout seul. 3 tours manqués d’affilée = abandon. Abandonner avant le 2e tour ne rapporte rien à personne.</span></label>
+        <div class="grid-4">
+          <span class="lbl">EXP</span>
+          <label class="field"><span class="hint">Victoire</span><%- num('pvp_exp_win', cfg.pvp.exp.win, 0, 100000) %></label>
+          <label class="field"><span class="hint">Défaite</span><%- num('pvp_exp_lose', cfg.pvp.exp.lose, 0, 100000) %></label>
+          <label class="field"><span class="hint">Match nul</span><%- num('pvp_exp_draw', cfg.pvp.exp.draw, 0, 100000) %></label>
+        </div>
+        <div class="grid-4">
+          <span class="lbl">Coins</span>
+          <label class="field"><span class="hint">Victoire</span><%- num('pvp_coins_win', cfg.pvp.coins.win, 0, 1000000) %></label>
+          <label class="field"><span class="hint">Défaite</span><%- num('pvp_coins_lose', cfg.pvp.coins.lose, 0, 1000000) %></label>
+          <label class="field"><span class="hint">Match nul</span><%- num('pvp_coins_draw', cfg.pvp.coins.draw, 0, 1000000) %></label>
+        </div>
+        <div class="grid-4">
+          <label class="field"><span class="lbl">Délai entre duels (s)</span><%- num('pvp_cooldown', cfg.pvp.cooldown, 0, 86400) %></label>
+          <label class="field"><span class="lbl">Temps pour accepter (s)</span><%- num('pvp_inviteTimeout', cfg.pvp.inviteTimeout, 15, 600) %></label>
+          <label class="field"><span class="lbl">Duels récompensés / 24 h</span><%- num('pvp_dailyLimit', cfg.pvp.dailyLimit, 0, 1000) %></label>
+          <span></span>
+        </div>
+        <div class="grid-4">
+          <label class="field"><span class="lbl">Mêmes adversaires : max.</span><%- num('pvp_pairLimit', cfg.pvp.pairLimit, 0, 1000) %></label>
+          <label class="field"><span class="lbl">… sur (heures)</span><%- num('pvp_pairWindowHours', cfg.pvp.pairWindowHours, 1, 720) %></label>
+          <span></span><span></span>
+        </div>
+        <span class="hint">Anti-abus : au-delà de ces limites, les duels restent possibles mais deviennent « amicaux » (sans EXP ni coins). 0 = illimité.</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header><h2>Dresseurs et Boss</h2><p>Valeurs proposées à la création ; chaque Dresseur et chaque Boss a ensuite les siennes.</p></header>
+      <div class="fields">
+        <div class="grid-4">
+          <label class="field"><span class="lbl">Dresseur : tentatives</span><%- num('tr_attempts', cfg.trainers.attempts, 1, 100) %></label>
+          <label class="field"><span class="lbl">Dresseur : durée (min)</span><%- num('tr_duration', cfg.trainers.duration, 5, 43200) %></label>
+          <span></span><span></span>
+        </div>
+        <div class="grid-4">
+          <label class="field"><span class="lbl">Boss : tentatives</span><%- num('bs_attempts', cfg.bosses.attempts, 1, 100) %></label>
+          <label class="field"><span class="lbl">Boss : durée (min)</span><%- num('bs_duration', cfg.bosses.duration, 5, 43200) %></label>
+          <label class="field"><span class="lbl">Boss : tours / essai</span><%- num('bs_rounds', cfg.bosses.rounds, 1, 100) %></label>
+          <span></span>
+        </div>
+        <span class="hint">Le prix des œufs, les messages pour éclore et les probabilités se règlent dans <a class="link" href="<%= base %>/eggs">Œufs</a>.</span>
+      </div>
+    </section>
+
+    <div class="savebar"><button class="btn primary" type="submit">Enregistrer</button></div>
+  </form>
+
+  <aside class="preview-col levels-aside">
+    <div class="panel">
+      <header><h2>Raccourcis</h2><p>Tout se configure sans toucher au code.</p></header>
+      <div class="fields">
+        <a class="btn ghost block" href="<%= base %>/species"><%- icon('list') %> Espèces (<%= speciesCount %>)</a>
+        <a class="btn ghost block" href="<%= base %>/eggs"><%- icon('egg') %> Œufs et boutique (<%= eggCount %>)</a>
+        <!--
+        <a class="btn ghost block" href="<%= base %>/trainers"><%- icon('swords') %> Dresseurs<%= activeTrainers ? ` · ${activeTrainers} en cours` : '' %></a>
+        <a class="btn ghost block" href="<%= base %>/bosses"><%- icon('skull') %> Boss<%= activeEvent ? ` · ${activeEvent.name} en cours` : '' %></a>
+      -->
+      </div>
+    </div>
+
+    <div class="panel">
+      <header><h2>Meilleurs Pets</h2><p>Classés par niveau.</p></header>
+      <% if (!top.length) { %><p class="muted">Aucun Pet pour le moment.</p><% } else { %>
+        <ol class="board">
+          <% top.forEach((p, i) => { %>
+            <li><span class="pos">#<%= i + 1 %></span><span class="who-name"><%= RARITIES[p.rarity] ? RARITIES[p.rarity].emoji : '' %> <%= displayName(p.sp, p) %> <span class="tiny muted">· <%= p.owner %></span></span><span class="lvl">Niv. <%= p.level %></span></li>
+          <% }) %>
+        </ol>
+      <% } %>
+    </div>
+
+    <div class="panel">
+      <header><h2>Derniers combats</h2><p>Historique complet en base (<code>pet_battles</code>).</p></header>
+      <% if (!battles.length) { %><p class="muted">Aucun combat pour le moment.</p><% } else { %>
+        <ul class="purchases">
+          <% battles.forEach(b => {
+            const kind = b.kind === 'pvp' ? '⚔️ Duel' : b.kind === 'trainer' ? '🧢 Dresseur' : '👹 Boss';
+            const vs = b.kind === 'pvp' ? b.b : b.kind === 'trainer' ? (b.trainer || 'Dresseur supprimé') : (b.event || 'Boss');
+            const res = b.kind === 'boss' ? `${b.damage.toLocaleString('fr-FR')} dégâts` : b.winner === 'draw' ? 'Match nul' : b.winner === 'a' ? `Victoire de ${b.a}` : `Victoire de ${vs}`; %>
+            <li><div class="p-main"><strong><%= kind %> · <%= b.a %> contre <%= vs %></strong><span class="tiny muted"><%= res %> · <%= b.rounds %> tour(s) · <%= b.date %><%= b.rewarded ? '' : ' · amical' %></span></div></li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/pets.js" defer></script>
+<%- include('partials/guild-foot') %>

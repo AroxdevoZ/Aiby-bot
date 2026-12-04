@@ -73,7 +73,7 @@ async function stop(guildId) {
   if (c) { c.destroy(); clients.delete(guildId); }
 }
 
-async function start(guildId) {
+async function start(guildId, withContent = true) {
   await stop(guildId);
   const cfg = getModuleConfig(guildId, MODULE, DEFAULTS);
   if (!cfg.enabled || !cfg.tokenEnc) return;
@@ -82,6 +82,8 @@ async function start(guildId) {
     intents: [
       GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessageReactions,
       GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildModeration,
+      // Anti-spam des œufs de Pets : utilisé seulement si « Message Content Intent » est coché sur le portail
+      ...(withContent ? [GatewayIntentBits.MessageContent] : []),
     ],
     partials: [Partials.GuildMember, Partials.Message, Partials.Channel, Partials.Reaction, Partials.User],
   });
@@ -99,6 +101,8 @@ async function start(guildId) {
     });
   } catch (err) {
     client.destroy();
+    // Intent « Message Content » non coché : on relance sans lui
+    if (withContent && err.code === 'DisallowedIntents') return start(guildId, false);
     throw err;
   }
 

@@ -1,0 +1,82 @@
+<%- include('partials/guild-head', { title: 'Boss', guild, active }) %>
+<%
+  const STATUS = { active: ['on', 'En cours'], won: ['on', 'Vaincu'], failed: ['err', 'Échec'], cancelled: ['off', 'Annulé'] };
+%>
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('skull') %></span>
+    <h1>Boss communautaires</h1>
+    <p class="muted">Tout le serveur attaque le même Boss : les dégâts s’additionnent dans une barre de vie commune jusqu’à la victoire… ou la fin du temps.</p>
+  </div>
+  <% if (bosses.length < maxBosses) { %><a class="btn primary" href="<%= base %>/bosses/new"><%- icon('plus') %> Nouveau Boss</a><% } %>
+</div>
+
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.text %></div><% } %>
+
+<% if (live) { const pct = live.hp_max ? Math.round((live.hp / live.hp_max) * 1000) / 10 : 0; %>
+  <section class="panel boss-live">
+    <header><h2>👹 <%= live.name %> — en cours</h2><p>Fin prévue le <%= live.end %> · <%= live.participants %> participant(s)</p></header>
+    <div class="hpbar"><span style="width: <%= pct %>%"></span></div>
+    <p><strong><%= fr(live.hp) %></strong> / <%= fr(live.hp_max) %> PV (<%= pct.toLocaleString('fr-FR') %> %)</p>
+    <% if (live.board.length) { %>
+      <ol class="board"><% live.board.forEach((c, i) => { %><li><span class="pos">#<%= i + 1 %></span><span class="who-name"><%= c.name %></span><span class="lvl"><%= fr(c.damage) %> dégâts</span></li><% }) %></ol>
+    <% } %>
+    <div class="panel-row">
+      <% if (live.url) { %><a class="btn ghost" href="<%= live.url %>" target="_blank" rel="noopener">Voir sur Discord <%- icon('external') %></a><% } %>
+      <form method="post" action="<%= base %>/events/<%= live.id %>/end" class="panel-row settings">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <select name="status" aria-label="Issue">
+          <option value="failed">Échec (pas de récompense)</option>
+          <option value="won">Victoire (récompenses distribuées)</option>
+          <option value="cancelled">Annuler</option>
+        </select>
+        <button class="btn danger" type="submit">Terminer maintenant</button>
+      </form>
+    </div>
+  </section>
+<% } %>
+
+<section class="panel top-gap">
+  <header><h2>Modèles de Boss</h2><p>Invoque-les depuis leur page ou avec <code>/admin boss invoquer</code>. Un seul Boss à la fois.</p></header>
+  <% if (!bosses.length) { %><p class="muted">Aucun Boss pour le moment.</p><% } else { %>
+    <div class="pet-grid">
+      <% bosses.forEach(b => { %>
+        <a class="pet-tile" href="<%= base %>/bosses/<%= b.id %>">
+          <span class="pet-img"><% if (b.img) { %><img src="<%= b.img %>" alt=""><% } else { %><%- icon('skull') %><% } %></span>
+          <span class="pet-info">
+            <strong><%= b.name %></strong>
+            <span class="tiny muted"><%= '★'.repeat(b.difficulty) %><%= '☆'.repeat(5 - b.difficulty) %> · <%= fr(b.hp) %> PV · ⚔️ <%= fr(b.atk) %> · 🛡️ <%= fr(b.def) %></span>
+            <span class="tiny muted"><%= b.attempts %> tentative(s) · <%= b.rounds %> tours · <%= Math.round(b.duration / 60 * 10) / 10 %> h</span>
+          </span>
+        </a>
+      <% }) %>
+    </div>
+  <% } %>
+</section>
+
+<section class="panel top-gap">
+  <header><h2>Historique</h2><p>Les 15 derniers événements, avec les dégâts de chaque membre.</p></header>
+  <% if (!events.length) { %><p class="muted">Aucun événement pour le moment.</p><% } else { %>
+    <div class="table-wrap">
+      <table class="logs">
+        <thead><tr><th>Boss</th><th>Résultat</th><th>Dates</th><th class="num">PV restants</th><th>Meilleurs contributeurs</th><th></th></tr></thead>
+        <tbody>
+          <% events.forEach(e => { const st = STATUS[e.status] || STATUS.cancelled; %>
+            <tr>
+              <td><strong><%= e.name %></strong><br><span class="tiny muted"><%= e.participants %> participant(s)</span></td>
+              <td><span class="badge <%= st[0] %>"><%= st[1] %></span></td>
+              <td class="tiny"><%= e.start %> → <%= e.end %></td>
+              <td class="num"><%= fr(e.hp) %> / <%= fr(e.hp_max) %></td>
+              <td class="tiny"><%= e.board.slice(0, 3).map((c, i) => `${i + 1}. ${c.name} (${fr(c.damage)})`).join(' · ') || '—' %></td>
+              <td><% if (e.status !== 'active') { %>
+                <form method="post" action="<%= base %>/events/<%= e.id %>/delete" class="inline confirm-delete" data-name="cet événement de l’historique"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost small" type="submit"><%- icon('trash') %></button></form>
+              <% } %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+<script src="/static/pets.js" defer></script>
+<%- include('partials/guild-foot') %>

@@ -28,6 +28,8 @@ const LOG_TYPES = {
   purchase: { label: 'Achat', icon: '🛒', group: 'Boutique' },
   refund: { label: 'Remboursement', icon: '↩️', group: 'Boutique' },
   deliver: { label: 'Livraison', icon: '📦', group: 'Boutique' },
+  egg_purchase: { label: 'Achat d’œuf', icon: '🥚', group: 'Pets' },
+  pet_reward: { label: 'Récompense Pets', icon: '🏆', group: 'Pets' },
 };
 const LOGO_DIR = path.join(__dirname, '..', 'data', 'economy');
 
@@ -487,6 +489,17 @@ const setCoins = db.transaction((guildId, userId, amount, log = {}) => {
   return { before, after };
 });
 
+// Dépense (achat d'un œuf…) : refusée si le solde ne suffit pas, comptée dans « dépensés »
+const spendCoins = db.transaction((guildId, userId, amount, log = {}) => {
+  const price = Math.max(0, Math.trunc(amount));
+  stmts.ensure.run(guildId, userId);
+  const before = stmts.get.get(guildId, userId).balance;
+  if (before < price) return { ok: false, before, missing: price - before };
+  stmts.spend.run(price, price, guildId, userId);
+  writeLog(guildId, log.type || 'purchase', { userId, amount: -price, itemName: log.itemName || null, note: log.note || null });
+  return { ok: true, before, after: before - price };
+});
+
 const leaderboard = (guildId, limit = 10, offset = 0) =>
   stmts.top.all(guildId, limit, offset).map((r, i) => ({ ...r, rank: offset + i + 1 }));
 const countRich = (guildId) => stmts.count.get(guildId).n;
@@ -709,7 +722,7 @@ module.exports = {
   loadConfig, saveConfig, normalizeConfig, format, cleanEmoji,
   hasLogo, logoPath, saveLogo, deleteLogo,
   handleMessage, handleDelete, handleBulkDelete, startVoice, voiceTick,
-  getBalance, addCoins, setCoins, leaderboard, countRich, totalSupply, resetGuild,
+  getBalance, addCoins, setCoins, spendCoins, leaderboard, countRich, totalSupply, resetGuild,
   listItems, getItem, parseItem, createItem, updateItem, deleteItem,
   whyNot, buy, refund, searchLogs, writeLog, setLogActor, markDelivered, recentPurchases, pendingPurchases, userPurchases, pendingCount, purchasedCount,
 };

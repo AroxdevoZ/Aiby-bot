@@ -1,0 +1,97 @@
+<%- include('partials/guild-head', { title: 'Œufs', guild, active }) %>
+<%
+  const eggFields = (e) => `
+    <div class="item-grid">
+      <label class="field"><span class="lbl">Emoji</span><input type="text" name="emoji" maxlength="64" value="${escape(e.emoji || '')}" placeholder="🥚"></label>
+      <label class="field"><span class="lbl">Nom</span><input type="text" name="name" maxlength="40" required value="${escape(e.name)}" placeholder="Œuf commun"></label>
+      <label class="field"><span class="lbl">Prix (${escape(currency)})</span><input type="number" name="price" min="0" max="100000000" required value="${e.price}"></label>
+    </div>
+    <div class="item-grid">
+      <label class="field"><span class="lbl">Messages pour éclore</span><input type="number" name="messages" min="1" max="100000" required value="${e.messages}"></label>
+      <label class="field"><span class="lbl">Couleur</span><input type="color" name="color" value="${escape(e.color || '#8b4fd0')}"></label>
+      <label class="field"><span class="lbl">Ordre</span><input type="number" name="position" min="0" max="1000" value="${e.position || 0}"></label>
+    </div>
+    <div class="grid-2">
+      <label class="field"><span class="lbl">Identifiant</span><input type="text" name="key" maxlength="32" value="${escape(e.key || '')}" placeholder="auto"></label>
+      <label class="field"><span class="lbl">Description</span><input type="text" name="description" maxlength="300" value="${escape(e.description || '')}"></label>
+    </div>
+    <label class="toggle"><input type="checkbox" name="enabled" ${e.enabled ? 'checked' : ''}><span class="slider"></span><span>En vente dans la boutique</span></label>`;
+  function escape(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+%>
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('egg') %></span>
+    <h1>Œufs</h1>
+    <p class="muted">Catégories vendues dans la boutique (<code>/pet boutique</code> et le bouton « Œufs de Pets » de <code>/boutique</code>), avec la même monnaie que les autres articles.</p>
+  </div>
+</div>
+
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.text %></div><% } %>
+<% if (!species.length) { %><div class="alert warning">Aucune espèce : <a class="link" href="<%= base %>/species/new">crée d’abord des espèces</a> pour remplir les œufs.</div><% } %>
+
+<ul class="items">
+  <% eggs.forEach(e => { %>
+    <li class="item panel" id="egg-<%= e.id %>">
+      <form method="post" action="<%= base %>/eggs/<%= e.id %>" class="settings item-edit">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="item-top">
+          <span class="item-emoji"><%= e.emoji || '🥚' %></span><strong><%= e.name %></strong>
+          <span class="badge <%= e.enabled ? 'on' : 'off' %>"><%= e.enabled ? 'En vente' : 'Masqué' %></span>
+          <span class="tiny muted">· <%= e.pool.filter(p => p.enabled).length %> espèce(s)</span>
+        </div>
+        <div class="form-row">
+          <div class="form-img">
+            <div class="pet-img big" data-img-box><% if (e.img) { %><img src="<%= e.img %>" alt=""><% } else { %><%- icon('egg') %><% } %></div>
+            <div class="actions">
+              <button class="btn ghost small" type="button" data-upload="<%= base %>/image/egg/<%= e.id %>/0">Image</button>
+              <button class="btn ghost small" type="button" data-remove="<%= base %>/image/egg/<%= e.id %>/0/delete" <%= e.img ? '' : 'hidden' %>>Retirer</button>
+            </div>
+            <span class="tiny muted" data-status></span>
+          </div>
+          <div class="fields"><%- eggFields(e) %></div>
+        </div>
+
+        <details class="pool" <%= e.pool.length ? '' : 'open' %>>
+          <summary><strong>Contenu et probabilités</strong> <span class="tiny muted">— poids relatifs, les % se calculent tout seuls</span></summary>
+          <div class="table-wrap">
+            <table class="logs pool-table" data-pool>
+              <thead><tr><th>Espèce</th><th>Rareté</th><th class="num">Poids</th><th class="num">Chance</th></tr></thead>
+              <tbody>
+                <% species.forEach(s => { const r = RARITIES[s.rarity] || RARITIES.common; %>
+                  <tr class="<%= s.enabled ? '' : 'muted' %>">
+                    <td><%= s.name %><%= s.enabled ? '' : ' (désactivée)' %></td>
+                    <td><%= r.emoji %> <%= r.label %></td>
+                    <td class="num"><input type="number" name="w_<%= s.id %>" min="0" max="1000000" step="any" value="<%= e.weights[s.id] || 0 %>" data-weight data-on="<%= s.enabled ? 1 : 0 %>"></td>
+                    <td class="num" data-pct>—</td>
+                  </tr>
+                <% }) %>
+              </tbody>
+            </table>
+          </div>
+          <span class="hint">Exemple : commun 70, rare 25, légendaire 5 = 70 %, 25 %, 5 %. Les espèces désactivées ne sortent pas.</span>
+        </details>
+
+        <div class="actions">
+          <button class="btn primary" type="submit">Enregistrer</button>
+          <button class="btn danger" type="submit" form="del-egg-<%= e.id %>">Supprimer</button>
+        </div>
+      </form>
+      <form method="post" action="<%= base %>/eggs/<%= e.id %>/delete" id="del-egg-<%= e.id %>" class="inline confirm-delete" data-name="<%= e.name %>">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+      </form>
+    </li>
+  <% }) %>
+</ul>
+
+<% if (eggs.length < maxEggs) { %>
+  <form method="post" action="<%= base %>/eggs/new" class="panel settings top-gap">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <header><h2>Nouvelle catégorie d’œuf</h2><p>Ex. : commun (100 messages), rare (200), légendaire (400). Tu choisiras son contenu juste après.</p></header>
+    <div class="fields"><%- eggFields({ emoji: '🥚', name: '', price: 100, messages: 100, color: '#8b4fd0', position: eggs.length, key: '', description: '', enabled: 1 }) %>
+      <div class="actions"><button class="btn primary" type="submit">+ Créer l’œuf</button></div>
+    </div>
+  </form>
+<% } %>
+
+<script src="/static/pets.js" defer></script>
+<%- include('partials/guild-foot') %>

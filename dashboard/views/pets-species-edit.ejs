@@ -1,0 +1,106 @@
+<%- include('partials/guild-head', { title: sp ? sp.name : 'Nouvelle espèce', guild, active }) %>
+<%
+  const v = values || {};
+  const val = (k, def) => (v[k] !== undefined ? v[k] : def);
+  const action = sp ? `${base}/species/${sp.id}` : `${base}/species/new`;
+  const stageHelp = ['Image affichée avant l’éclosion.', 'Obtenue à l’éclosion.', 'Facultative : laisse le nom vide si l’espèce n’évolue pas.', 'Forme finale, facultative.'];
+%>
+<div class="page-head">
+  <div class="head-main">
+    <a class="link tiny" href="<%= base %>/species"><%- icon('arrow-left') %> Toutes les espèces</a>
+    <h1><%= sp ? sp.name : 'Nouvelle espèce' %></h1>
+    <p class="muted"><%= sp ? `Identifiant ${sp.key} · ${petCount} Pet(s) de membres` : 'Les stats sont proposées selon la rareté ; ajuste-les librement.' %></p>
+  </div>
+  <% if (sp) { %><span class="badge <%= sp.enabled ? 'on' : 'off' %>"><%= sp.enabled ? 'Active' : 'Désactivée' %></span><% } %>
+</div>
+
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.text %></div><% } %>
+
+<form method="post" action="<%= action %>" class="settings" id="species-form" data-suggest='<%- JSON.stringify(allSuggest) %>'>
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="cols">
+    <div class="fields">
+      <section class="panel">
+        <header><h2>Espèce</h2><p>Ce qui ne change pas d’une forme à l’autre.</p></header>
+        <div class="fields">
+          <div class="grid-2">
+            <label class="field"><span class="lbl">Nom de l’espèce</span><input type="text" name="name" maxlength="40" required value="<%= val('name', sp ? sp.name : '') %>" placeholder="Flamouche"></label>
+            <label class="field"><span class="lbl">Identifiant</span><input type="text" name="key" maxlength="32" pattern="[a-z0-9][a-z0-9_\-]{1,31}" value="<%= val('key', sp ? sp.key : '') %>" placeholder="auto">
+              <span class="hint">Unique, en minuscules. Vide = déduit du nom.</span></label>
+          </div>
+          <div class="grid-2">
+            <label class="field"><span class="lbl">Rareté</span>
+              <select name="rarity" id="rarity">
+                <% Object.entries(RARITIES).forEach(([k, r]) => { %><option value="<%= k %>" <%= val('rarity', sp ? sp.rarity : 'common') === k ? 'selected' : '' %>><%= r.emoji %> <%= r.label %></option><% }) %>
+              </select></label>
+            <label class="field"><span class="lbl">Type élémentaire</span><input type="text" name="type" maxlength="24" list="types" value="<%= val('type', sp && sp.type ? sp.type : '') %>" placeholder="feu, eau, plante… (facultatif)">
+              <datalist id="types"><% ['normal','feu','eau','plante','électrik','glace','combat','poison','sol','vol','psy','insecte','roche','spectre','dragon','ténèbres','acier','fée','lumière'].forEach(t => { %><option value="<%= t %>"><% }) %></datalist></label>
+          </div>
+          <label class="field"><span class="lbl">Description</span><textarea name="description" rows="3" maxlength="500"><%= val('description', sp ? sp.description : '') %></textarea></label>
+          <label class="toggle"><input type="checkbox" name="enabled" <%= (values ? v.enabled === 'on' : (!sp || sp.enabled)) ? 'checked' : '' %>><span class="slider"></span><span>Active (peut sortir des œufs)</span></label>
+        </div>
+      </section>
+
+      <% forms.forEach(f => { const s = f.stage; %>
+        <section class="panel form-panel" id="form-<%= s %>">
+          <header><h2><%= STAGES[s] %></h2><p><%= stageHelp[s] %></p></header>
+          <div class="form-row">
+            <div class="form-img">
+              <div class="pet-img big" data-img-box><% if (f.img) { %><img src="<%= f.img %>" alt=""><% } else { %><%- icon(s === 0 ? 'egg' : 'image') %><% } %></div>
+              <% if (sp) { %>
+                <div class="actions">
+                  <button class="btn ghost small" type="button" data-upload="<%= base %>/image/form/<%= sp.id %>/<%= s %>">Image</button>
+                  <button class="btn ghost small" type="button" data-remove="<%= base %>/image/form/<%= sp.id %>/<%= s %>/delete" <%= f.img ? '' : 'hidden' %>>Retirer</button>
+                </div>
+                <span class="tiny muted" data-status></span>
+              <% } else { %><span class="tiny muted">Enregistre d’abord l’espèce pour ajouter les images.</span><% } %>
+            </div>
+            <div class="fields">
+              <label class="field"><span class="lbl">Nom de la forme</span>
+                <input type="text" name="f<%= s %>_name" maxlength="40" value="<%= val(`f${s}_name`, f.name) %>" placeholder="<%= s === 0 ? 'Œuf de …' : s === 1 ? 'Nom de l’espèce' : 'Vide = pas d’évolution' %>"></label>
+              <% if (s > 0) { %>
+                <div class="grid-4">
+                  <label class="field"><span class="lbl">⚔️ ATK</span><input type="number" name="f<%= s %>_atk" min="1" max="100000" value="<%= val(`f${s}_atk`, f.atk) %>" data-stat="<%= s %>-atk"></label>
+                  <label class="field"><span class="lbl">🛡️ DEF</span><input type="number" name="f<%= s %>_def" min="0" max="100000" value="<%= val(`f${s}_def`, f.def) %>" data-stat="<%= s %>-def"></label>
+                  <label class="field"><span class="lbl">❤️ PV</span><input type="number" name="f<%= s %>_hp" min="1" max="1000000" value="<%= val(`f${s}_hp`, f.hp) %>" data-stat="<%= s %>-hp"></label>
+                  <% if (s >= 2) { %>
+                    <label class="field"><span class="lbl">Niveau requis</span><input type="number" name="evo<%= s - 1 %>Level" min="2" max="1000" value="<%= val(`evo${s - 1}Level`, sp && sp[`evo${s - 1}_level`] ? sp[`evo${s - 1}_level`] : '') %>" placeholder="<%= evoDefaults[s] %>"></label>
+                  <% } else { %><span class="hint">Stats au niveau 1, avant la croissance par niveau.</span><% } %>
+                </div>
+              <% } %>
+            </div>
+          </div>
+        </section>
+      <% }) %>
+      <p class="hint">Stats d’un Pet = stats de sa forme + croissance par niveau (<a class="link" href="<%= base %>">réglages</a>) + petit bonus individuel. Niveau requis vide = valeur des réglages.</p>
+    </div>
+
+    <aside class="preview-col levels-aside">
+      <section class="panel">
+        <header><h2>Dans quels œufs ?</h2><p>Poids = chance relative. 0 = n’apparaît pas.</p></header>
+        <% if (!eggs.length) { %><p class="muted">Aucun œuf. <a class="link" href="<%= base %>/eggs">Crée une catégorie d’œuf</a>.</p><% } %>
+        <div class="fields">
+          <% eggs.forEach(e => { %>
+            <label class="field inline-field"><span class="lbl"><%= e.emoji || '🥚' %> <%= e.name %></span>
+              <input type="number" name="egg_<%= e.id %>" min="0" max="1000000" step="any" value="<%= val(`egg_${e.id}`, weights[e.id] || 0) %>"></label>
+          <% }) %>
+          <span class="hint">Les pourcentages exacts s’affichent sur la page <a class="link" href="<%= base %>/eggs">Œufs</a>.</span>
+        </div>
+      </section>
+      <div class="savebar sticky"><button class="btn primary block" type="submit"><%= sp ? 'Enregistrer' : 'Créer l’espèce' %></button>
+        <% if (!sp) { %><button class="btn ghost block" type="button" id="apply-suggest">Stats proposées pour cette rareté</button><% } %>
+      </div>
+    </aside>
+  </div>
+</form>
+
+<% if (sp) { %>
+  <form method="post" action="<%= base %>/species/<%= sp.id %>/delete" class="panel reset-form top-gap">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <p class="tiny muted">Supprimer l’espèce efface aussi ses images et <strong><%= petCount %> Pet(s)</strong> appartenant aux membres. Irréversible. Tape <strong><%= sp.key %></strong> pour confirmer (ou désactive-la plutôt).</p>
+    <div class="actions"><input type="text" name="confirm" placeholder="<%= sp.key %>" autocomplete="off" class="confirm-input"><button class="btn danger" type="submit">Supprimer l’espèce</button></div>
+  </form>
+<% } %>
+
+<script src="/static/pets.js" defer></script>
+<%- include('partials/guild-foot') %>

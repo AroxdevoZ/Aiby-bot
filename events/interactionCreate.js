@@ -1,6 +1,7 @@
 const { Events, MessageFlags } = require('discord.js');
 const { handleReactionRoleComponent } = require('../modules/reactionRoles');
 const { handleShopInteraction } = require('../modules/shopDiscord');
+const pets = require('../modules/pets/interactions');
 
 module.exports = {
   name: Events.InteractionCreate,
@@ -23,6 +24,12 @@ module.exports = {
       // Menus et boutons de la boutique
       if ((interaction.isStringSelectMenu() || interaction.isButton()) && interaction.customId.startsWith('shop:')) {
         await handleShopInteraction(interaction);
+        return;
+      }
+
+      // Système de Pets : boutons, menus et fenêtres « pet:… »
+      if ((interaction.isMessageComponent() || interaction.isModalSubmit()) && interaction.customId.startsWith('pet:')) {
+        await pets.handleComponent(interaction);
         return;
       }
 
