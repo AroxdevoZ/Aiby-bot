@@ -584,3 +584,10 @@ table.logs { width: 100%; border-collapse: collapse; font-size: .85rem; }
 .vl-main { display: flex; flex-direction: column; min-width: 0; }
 .ok-text { color: var(--ok); }
 .tiny-alert { font-size: .85rem; padding: 10px 12px; margin-bottom: 10px; }
+
+/* ---------- Épisodes VF : liste du jour ---------- */
+.ep-list { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ep-list li { padding: 8px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); line-height: 1.45; }
+.ep-list li strong { display: inline-block; min-width: 48px; color: var(--accent2); font-variant-numeric: tabular-nums; }
+.ep-list a { color: var(--text); text-decoration: none; font-weight: 600; }
+.ep-list a:hover { color: var(--accent2); text-decoration: underline; }

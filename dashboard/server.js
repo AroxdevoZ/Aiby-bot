@@ -18,6 +18,7 @@ const {
 const customBots = require('../modules/customBots');
 const rr = require('../modules/reactionRoles');
 const rss = require('../modules/rss');
+const episodes = require('../modules/episodes');
 const levels = require('../modules/levels');
 const economy = require('../modules/economy');
 const auditLog = require('../modules/auditLog');
@@ -264,6 +265,8 @@ function startDashboard(client) {
     const published = panels.filter((p) => p.message_id).length;
     const feeds = rss.listFeeds(guild.id);
     const feedsOn = feeds.filter((f) => f.enabled).length;
+    const ep = episodes.getConfig(guild.id);
+    const epChannel = ep.channelId ? guild.channels.cache.get(ep.channelId) : null;
     const lv = levels.loadConfig(guild.id);
     const lvRanked = levels.countRanked(guild.id);
     const eco = economy.loadConfig(guild.id);
@@ -347,11 +350,14 @@ function startDashboard(client) {
         stateLabel: feedsOn > 0 ? 'Actif' : 'Aucun flux actif',
       },
       {
-        icon: 'search',
-        name: 'Recherche anime / manga',
-        summary: 'Recherche sur bureau-des-otakus.fr',
-        state: 'soon',
-        stateLabel: 'Bientôt',
+        icon: 'tv',
+        name: 'Épisodes VF',
+        href: `/guild/${guild.id}/episodes`,
+        summary: epChannel
+          ? `#${epChannel.name}${ep.recap ? ` · récap à ${ep.recapTime}` : ''}${ep.alerts ? ' · alertes de sortie' : ''}`
+          : 'Aucun salon configuré',
+        state: ep.enabled && epChannel ? 'on' : 'off',
+        stateLabel: ep.enabled && epChannel ? 'Activé' : 'Désactivé',
       },
     ];
 
@@ -1073,6 +1079,120 @@ function startDashboard(client) {
     rss.deleteFeed(req.feed.id);
     setFlash(req, 'success', `Flux « ${req.feed.title || req.feed.url} » supprimé ✅`);
     res.redirect(rssUrl(req.guild.id));
+  });
+
+  // ---------- Épisodes VF du jour ----------
+  const episodesUrl = (guildId) => `/guild/${guildId}/episodes`;
+
+  function episodeWarnings(guild, config) {
+    if (!config.channelId) return config.enabled ? ['Choisis un salon pour que les annonces puissent partir.'] : [];
+    const channel = guild.channels.cache.get(config.channelId) || null;
+    const role = config.roleId ? guild.roles.cache.get(config.roleId) : null;
+    return [
+      episodes.channelProblem(guild, channel),
+      config.roleId && !role ? 'Le rôle choisi a été supprimé.' : rss.roleProblem(guild, role, channel),
+    ].filter(Boolean);
+  }
+
+  async function renderEpisodes(req, res, { values, status = 200, flash } = {}) {
+    const guild = req.guild;
+    if (flash) res.locals.flash = flash;
+    const st = episodes.status(guild.id);
+    let today = [];
+    let apiError = null;
+    if (st.hasKey) {
+      try {
+        today = (await episodes.todayEpisodes()).releases;
+      } catch (err) {
+        apiError = err.message;
+      }
+    }
+    const v = values || st.config;
+    res.status(status).render('episodes', {
+      guild: guildView(guild),
+      active: 'episodes',
+      base: episodesUrl(guild.id),
+      values: { ...v, roleId: v.roleId || '', channelId: v.channelId || '', color: COLOR_RE.test(v.color || '') ? v.color : episodes.DEFAULTS.color },
+      channels: rss.postableChannels(guild),
+      roles: rss.mentionableRoles(guild),
+      warnings: episodeWarnings(guild, v),
+      today,
+      todayLabel: episodes.longDate(episodes.parisNow().date),
+      apiError,
+      hasKey: st.hasKey,
+      recapSentToday: st.recapSentToday,
+      sendError: st.sendError ? st.sendError.message : null,
+    });
+  }
+
+  app.get('/guild/:guildId/episodes', requireLogin, requireGuildAdmin, async (req, res, next) => {
+    try {
+      await renderEpisodes(req, res);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/guild/:guildId/episodes', requireLogin, writeLimiter, requireGuildAdmin, async (req, res, next) => {
+    try {
+      const guild = req.guild;
+      // On ne fait jamais confiance au formulaire : tout est revérifié ici
+      const values = {
+        enabled: req.body.enabled === 'on',
+        channelId: str(req.body.channelId),
+        roleId: str(req.body.roleId),
+        recap: req.body.recap === 'on',
+        recapTime: str(req.body.recapTime),
+        alerts: req.body.alerts === 'on',
+        color: str(req.body.color).toLowerCase(),
+      };
+      const fail = (text) => renderEpisodes(req, res, { values, status: 400, flash: { type: 'error', text } });
+
+      if (values.channelId) {
+        const allowed = new Set(rss.postableChannels(guild).map((c) => c.id));
+        if (!SNOWFLAKE.test(values.channelId) || !allowed.has(values.channelId)) return fail('Choisis un salon valide.');
+      } else if (values.enabled) {
+        return fail('Choisis le salon où publier les annonces.');
+      }
+      if (values.roleId) {
+        const allowed = new Set(rss.mentionableRoles(guild).map((r) => r.id));
+        if (!SNOWFLAKE.test(values.roleId) || !allowed.has(values.roleId)) return fail('Rôle invalide.');
+      }
+      const time = episodes.normalizeTime(values.recapTime);
+      if (!time) return fail('Heure du récap invalide (exemple : 09:00).');
+      if (values.color && !COLOR_RE.test(values.color)) return fail('Couleur invalide.');
+
+      const config = episodes.saveConfig(guild.id, {
+        enabled: values.enabled,
+        channelId: values.channelId || null,
+        roleId: values.roleId || null,
+        recap: values.recap,
+        recapTime: time,
+        alerts: values.alerts,
+        color: values.color || episodes.DEFAULTS.color,
+      });
+      const warnings = episodeWarnings(guild, config);
+      setFlash(req, warnings.length ? 'warning' : 'success',
+        warnings.length ? `Enregistré, mais : ${warnings.join(' ')}` : 'Réglages enregistrés ✅');
+      res.redirect(episodesUrl(guild.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/guild/:guildId/episodes/test', requireLogin, strictLimiter, requireGuildAdmin, async (req, res, next) => {
+    try {
+      try {
+        const { count } = await episodes.sendRecapNow(req.guild);
+        setFlash(req, count ? 'success' : 'warning',
+          count ? `Récap envoyé dans le salon ✅ (${count} épisode${count > 1 ? 's' : ''})` : 'Aucun épisode VF au planning aujourd’hui : rien à envoyer.');
+      } catch (err) {
+        setFlash(req, 'error', `Test impossible : ${err.message}`);
+      }
+      res.redirect(episodesUrl(req.guild.id));
+    } catch (err) {
+      next(err);
+    }
   });
 
   // ---------- Niveaux ----------

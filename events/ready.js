@@ -2,6 +2,7 @@ const { Events } = require('discord.js');
 const { startDashboard } = require('../dashboard/server');
 const customBots = require('../modules/customBots');
 const rss = require('../modules/rss');
+const episodes = require('../modules/episodes');
 const levels = require('../modules/levels');
 const economy = require('../modules/economy');
 const deleteAudit = require('../modules/deleteAudit');
@@ -21,6 +22,7 @@ module.exports = {
     startDashboard(client);
     pets.startScheduler(client); // fin automatique des Dresseurs et des Boss
     rss.start(client);
+    episodes.start(client); // annonces des épisodes VF du jour (API du site)
     customBots.startAll(client).catch((err) => console.error('[customBots]', err));
   },
 };
