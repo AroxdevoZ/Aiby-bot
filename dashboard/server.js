@@ -1294,6 +1294,7 @@ function startDashboard(client) {
       total: economy.countRich(guild.id),
       supply: economy.totalSupply(guild.id),
       shopAdmin: shopAdminUrl(guild.id),
+      voice: economy.voiceStatus(guild),
     });
   });
 

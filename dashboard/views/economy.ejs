@@ -247,6 +247,37 @@
       </div>
     </div>
 
+    <div class="panel" id="vocal-live">
+      <header>
+        <h2>🎙️ En vocal maintenant</h2>
+        <p><%= voice.amount %> coins toutes les <%= voice.every %> min. Recharge la page pour actualiser.</p>
+      </header>
+      <% if (voice.problem) { %>
+        <div class="alert warning tiny-alert"><%= voice.problem %></div>
+      <% } %>
+      <% if (!voice.members.length) { %>
+        <p class="muted">Personne n’est en vocal.</p>
+      <% } else { %>
+        <ul class="voice-live">
+          <% voice.members.forEach(m => { %>
+            <li>
+              <% if (m.avatar) { %><img src="<%= m.avatar %>" alt=""><% } else { %><span class="ph small"><%= m.name.charAt(0) %></span><% } %>
+              <div class="vl-main">
+                <strong><%= m.name %></strong>
+                <span class="tiny muted">🔊 <%= m.channel %></span>
+                <% if (m.reason) { %>
+                  <span class="tiny warn-text">❌ <%= m.reason %></span>
+                <% } else { %>
+                  <span class="tiny ok-text">✅ Gagne des coins · <%= m.minutes %>/<%= voice.every %> min</span>
+                <% } %>
+              </div>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+      <% if (voice.last) { %><p class="tiny muted">Dernier passage du minuteur : <%= new Date(voice.last).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' }) %></p><% } %>
+    </div>
+
     <div class="panel">
       <header>
         <h2>Les plus riches</h2>

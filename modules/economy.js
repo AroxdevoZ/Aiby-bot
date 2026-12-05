@@ -403,37 +403,79 @@ const voiceEarn = db.prepare(`
   ON CONFLICT(guild_id, user_id) DO UPDATE SET balance = balance + excluded.balance, earned = earned + excluded.earned
 `);
 
+// Dernier passage du minuteur vocal, par serveur (pour le diagnostic du dashboard)
+const lastVoiceTick = new Map();
+
+// Pourquoi ce membre ne gagne pas de coins en vocal en ce moment (null = il gagne)
+function voiceBlock(guild, vs, cfg) {
+  const channel = vs.channel;
+  const member = vs.member;
+  if (!channel) return 'Pas dans un salon vocal.';
+  if (!member) return 'Membre introuvable dans le cache du bot.';
+  if (member.user.bot) return 'Les bots ne gagnent pas de coins.';
+  if (channel.id === guild.afkChannelId) return 'Salon AFK du serveur.';
+  if (cfg.voice.ignoreMuted && isMuted(vs)) return 'En muet ou en sourdine.';
+  if (cfg.voice.needCompany) {
+    // Il faut au moins une autre vraie personne qui écoute
+    const others = channel.members.filter((m) => m.id !== member.id && !m.user.bot && !m.voice.selfDeaf && !m.voice.serverDeaf);
+    if (!others.size) return 'Seul dans le salon (ou avec des bots / personnes en sourdine).';
+  }
+  const roleListed = cfg.noCoinRoles.ids.some((id) => member.roles.cache.has(id));
+  if (cfg.noCoinRoles.mode === 'except' ? roleListed : !roleListed) return 'Bloqué par « Rôles sans coins ».';
+  if (!canEarn(member, channel, cfg)) return 'Bloqué par « Salons sans coins » (ce salon vocal ou sa catégorie).';
+  return null;
+}
+
 function voiceTick(client) {
   for (const guild of client.guilds.cache.values()) {
-    if (!handles(client, guild.id) || !guild.voiceStates.cache.size) continue;
+    if (!handles(client, guild.id)) continue;
+    lastVoiceTick.set(guild.id, Date.now());
+    if (!guild.voiceStates.cache.size) continue;
     const cfg = loadConfig(guild.id);
     if (!cfg.enabled || !cfg.voice.enabled) continue;
 
     for (const vs of guild.voiceStates.cache.values()) {
-      const channel = vs.channel;
-      const member = vs.member;
-      if (!channel || !member || member.user.bot) continue;
-      if (channel.id === guild.afkChannelId) continue;
-      if (cfg.voice.ignoreMuted && isMuted(vs)) continue;
-      if (cfg.voice.needCompany) {
-        // Il faut au moins une autre vraie personne qui écoute
-        const others = channel.members.filter((m) => m.id !== member.id && !m.user.bot && !m.voice.selfDeaf && !m.voice.serverDeaf);
-        if (!others.size) continue;
-      }
-      if (!canEarn(member, channel, cfg)) continue;
-
-      // On compte les minutes ; les coins tombent toutes les « every » minutes
-      const key = `${guild.id}:${member.id}`;
-      const minutes = (voiceProgress.get(key) || 0) + 1;
-      if (minutes >= cfg.voice.every) {
-        voiceEarn.run(guild.id, member.id, cfg.voice.amount, cfg.voice.amount);
-        writeLog(guild.id, 'earn_voice', { userId: member.id, amount: cfg.voice.amount, note: `🔊 ${channel.name}` });
-        voiceProgress.delete(key);
-      } else {
-        voiceProgress.set(key, minutes);
+      // Une erreur sur un membre ne doit pas priver les autres de leurs coins
+      try {
+        if (voiceBlock(guild, vs, cfg)) continue;
+        const member = vs.member;
+        // On compte les minutes ; les coins tombent toutes les « every » minutes
+        const key = `${guild.id}:${member.id}`;
+        const minutes = (voiceProgress.get(key) || 0) + 1;
+        if (minutes >= cfg.voice.every) {
+          voiceEarn.run(guild.id, member.id, cfg.voice.amount, cfg.voice.amount);
+          writeLog(guild.id, 'earn_voice', { userId: member.id, amount: cfg.voice.amount, note: `🔊 ${vs.channel.name}` });
+          voiceProgress.delete(key);
+        } else {
+          voiceProgress.set(key, minutes);
+        }
+      } catch (err) {
+        console.error('[economy] vocal :', err.message);
       }
     }
   }
+}
+
+// Diagnostic pour le dashboard : qui gagne en vocal maintenant, et sinon pourquoi
+function voiceStatus(guild) {
+  const cfg = loadConfig(guild.id);
+  const last = lastVoiceTick.get(guild.id) || null;
+  const members = [...guild.voiceStates.cache.values()]
+    .filter((vs) => vs.channelId && !vs.member?.user.bot)
+    .map((vs) => ({
+      id: vs.id,
+      name: vs.member?.displayName || vs.id,
+      avatar: vs.member?.displayAvatarURL({ extension: 'png', size: 64 }) || null,
+      channel: vs.channel?.name || '?',
+      reason: voiceBlock(guild, vs, cfg),
+      minutes: voiceProgress.get(`${guild.id}:${vs.id}`) || 0,
+    }));
+  let problem = null;
+  if (!cfg.enabled) problem = 'Le module Coins est désactivé.';
+  else if (!cfg.voice.enabled) problem = 'L’option « Gagner des coins en vocal » est désactivée : coche-la puis enregistre.';
+  else if (!last) problem = 'Le minuteur vocal n’a pas encore tourné pour ce serveur. S’il ne passe pas d’ici une minute, redémarre le bot.';
+  else if (Date.now() - last > 3 * 60 * 1000) problem = 'Le minuteur vocal ne tourne plus depuis plusieurs minutes : redémarre le bot.';
+  return { problem, last, every: cfg.voice.every, amount: cfg.voice.amount, members };
 }
 
 function startVoice(client) {
@@ -721,7 +763,7 @@ module.exports = {
   MODULE, DEFAULTS, LOG_TYPES, LOG_SORTS, MAX_ITEMS, MAX_PRICE, MAX_COOLDOWN,
   loadConfig, saveConfig, normalizeConfig, format, cleanEmoji,
   hasLogo, logoPath, saveLogo, deleteLogo,
-  handleMessage, handleDelete, handleBulkDelete, startVoice, voiceTick,
+  handleMessage, handleDelete, handleBulkDelete, startVoice, voiceTick, voiceStatus,
   getBalance, addCoins, setCoins, spendCoins, leaderboard, countRich, totalSupply, resetGuild,
   listItems, getItem, parseItem, createItem, updateItem, deleteItem,
   whyNot, buy, refund, searchLogs, writeLog, setLogActor, markDelivered, recentPurchases, pendingPurchases, userPurchases, pendingCount, purchasedCount,
