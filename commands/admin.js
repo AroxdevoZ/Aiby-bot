@@ -101,6 +101,9 @@ module.exports = {
         .addStringOption((o) => o.setName('nom').setDescription('Nom du Dresseur').setMaxLength(40).setRequired(true))
         .addStringOption((o) => o.setName('equipe').setDescription('Équipe : espece:niveau, espece:niveau (ex. flamouche:15, herbinou:12)').setRequired(true).setMaxLength(300))
         .addIntegerOption((o) => int(o, 'difficulte', 'Difficulté (1 à 5 étoiles)', 1, 5))
+        .addStringOption((o) => o.setName('combat').setDescription('Type de combat (automatique par défaut)').addChoices(
+          { name: 'Automatique', value: 'auto' }, { name: 'Tour par tour', value: 'turn' },
+        ))
         .addIntegerOption((o) => int(o, 'tentatives', 'Tentatives par membre', 1, 100))
         .addIntegerOption((o) => int(o, 'duree', 'Durée de disponibilité (minutes)', 5, 43200))
         .addIntegerOption((o) => int(o, 'coins_victoire', 'Coins en cas de victoire'))

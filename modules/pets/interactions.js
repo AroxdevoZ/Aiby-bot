@@ -1,7 +1,7 @@
 // Commandes /pet, boutons et menus « pet:… », annonces et minuteur des événements
 const {
   MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle,
-  StringSelectMenuBuilder,
+  StringSelectMenuBuilder, AttachmentBuilder,
 } = require('discord.js');
 const { loadConfig, rarityOf, STAGES } = require('./config');
 const catalog = require('./catalog');
@@ -11,6 +11,7 @@ const arena = require('./arena');
 const images = require('./images');
 const ui = require('./ui');
 const duel = require('./duel');
+const { renderScene } = require('./scene');
 
 const EPH = MessageFlags.Ephemeral;
 const busy = new Set();          // membres en plein combat (évite les doubles clics)
@@ -145,7 +146,7 @@ async function runPetCommand(i) {
       if (!list.length) return i.reply(disabled('🧢 Aucun Dresseur n’est disponible pour le moment.'));
       const t = list[0];
       const panel = ui.trainerPanel(guild, t);
-      if (list.length > 1) panel.embeds[0].setFooter({ text: `+ ${list.length - 1} autre(s) Dresseur(s) : ${list.slice(1).map((x) => x.name).join(', ')}` });
+      if (list.length > 1) panel.embeds[panel.embeds.length - 1].setFooter({ text: `+ ${list.length - 1} autre(s) Dresseur(s) : ${list.slice(1).map((x) => x.name).join(', ')}` });
       if (list.length > 1) {
         panel.components.push(new ActionRowBuilder().addComponents(list.slice(1, 5).map((x) =>
           new ButtonBuilder().setCustomId(`pet:trv:${x.id}`).setLabel(ui.cut(x.name, 60)).setEmoji('🧢').setStyle(ButtonStyle.Secondary))));
@@ -277,7 +278,29 @@ async function onDuelButton(i, [answer, aId, bId, exp]) {
 }
 
 // ---------- Duel au tour par tour ----------
-const boardOf = (guild, st) => ui.duelBoard(guild, st, { itemsFor: (userId) => duel.listItems(guild.id, userId) });
+// Plateau du combat : l'image de la scène est redessinée à chaque fois (PV, K.O., tour en cours).
+// Chaque envoi remplace les pièces jointes du message (attachments: []).
+async function boardOf(guild, st) {
+  let scene = null;
+  try {
+    scene = new AttachmentBuilder(await renderScene(guild.id, st), { name: 'combat.png' });
+  } catch (err) {
+    console.error('[pets] image du combat :', err.message);
+  }
+  const payload = ui.duelBoard(guild, st, { itemsFor: (userId) => duel.listItems(guild.id, userId), scene: scene ? 'attachment://combat.png' : null });
+  return { ...payload, files: scene ? [scene] : [], attachments: [] };
+}
+
+// Combat terminé : pour un Dresseur, mise à jour de son panneau et annonce publique en cas de victoire
+async function onEnded(guild, st, i = null) {
+  duel.remove(st.messageId);
+  if (st.kind !== 'trainer') return;
+  scheduleRefresh(guild, 'trainer', st.trainer.id);
+  if (st.result?.winner !== 'a') return;
+  const text = { content: `🏅 <@${st.a.userId}> a vaincu le Dresseur **${st.trainer.name}** !`, allowedMentions: { parse: [] } };
+  if (i) await i.followUp(text).catch(() => {});
+  else if (ui.canPost(st.channel)) await st.channel.send(text).catch(() => {});
+}
 
 // Met à jour le message du duel hors d'une interaction (minuteur, objet, abandon depuis un message privé)
 async function editBoard(st, payload) {
@@ -296,8 +319,8 @@ function armTurn(guild, st) {
   st.timer = setTimeout(async () => {
     duel.timeout(st);
     if (!st.ended) armTurn(guild, st);
-    await editBoard(st, boardOf(guild, st));
-    if (st.ended) duel.remove(st.messageId);
+    await editBoard(st, await boardOf(guild, st));
+    if (st.ended) await onEnded(guild, st);
   }, st.cfg.pvp.turnTimeout * 1000);
   st.timer.unref?.();
 }
@@ -311,7 +334,7 @@ async function startTurnDuel(i, aId, bId) {
   st.lastInteraction = i;
   duel.register(i.message.id, st);
   armTurn(i.guild, st);
-  return i.update(boardOf(i.guild, st));
+  return i.update(await boardOf(i.guild, st));
 }
 
 // Boutons du duel : pet:td:atk | item | ff (sur le message) ; pet:td:use:<message> | ffok:<message> (en privé)
@@ -320,23 +343,23 @@ async function onTurnDuel(i, [action, messageId]) {
   if (!st) {
     // Duel inconnu : terminé, ou interrompu par un redémarrage du bot
     return messageId
-      ? i.update({ content: '⌛ Ce duel est terminé.', components: [] })
-      : i.update({ content: '⌛ Ce duel a été interrompu (le bot a redémarré). Relancez-le avec `/pet duel`.', components: [] });
+      ? i.update({ content: '⌛ Ce combat est terminé.', components: [] })
+      : i.update({ content: '⌛ Ce combat a été interrompu (le bot a redémarré). Il ne compte pas : relance-le.', components: [] });
   }
   const player = [st.a.userId, st.b.userId].includes(i.user.id);
   if (!player) return i.reply(disabled('👀 Tu regardes ce duel : seuls les deux joueurs peuvent agir.'));
-  st.lastInteraction = messageId ? st.lastInteraction : i;
 
   const after = async (respond) => {
     if (!st.ended) armTurn(i.guild, st);
-    await respond(boardOf(i.guild, st));
-    if (st.ended) duel.remove(st.messageId);
+    await respond(await boardOf(i.guild, st));
+    if (st.ended) await onEnded(i.guild, st, i);
   };
 
   switch (action) {
     case 'atk': {
       const r = duel.act(st, i.user.id, 'attack');
       if (!r.ok) return i.reply(disabled(`❌ ${r.reason}`));
+      st.lastInteraction = i; // sert à modifier le message plus tard (minuteur, objets, abandon)
       return after((p) => i.update(p));
     }
     case 'item': {
@@ -383,7 +406,32 @@ function effectText(e = {}) {
 }
 
 // ---------- Dresseurs ----------
+// Combat au tour par tour contre un Dresseur (message visible par le joueur seul)
+async function startTrainerTurn(i, trainerId) {
+  if (busy.has(i.user.id)) return i.reply(disabled('⏳ Tu es déjà en plein combat.'));
+  busy.add(i.user.id); // le temps de créer le combat (évite deux combats sur un double-clic)
+  try { return await openTrainerTurn(i, trainerId); } finally { busy.delete(i.user.id); }
+}
+
+async function openTrainerTurn(i, trainerId) {
+  await i.guild.members.fetch(i.user.id).catch(() => null);
+  const r = duel.createTrainerFight(i.guildId, i.user.id, trainerId, i.member?.displayName || i.user.username);
+  if (!r.ok) return i.reply(disabled(`❌ ${r.reason}`));
+  const st = r.state;
+  st.message = null; // message éphémère : modifiable seulement via l'interaction
+  st.channel = i.channel;
+  st.lastInteraction = i;
+  armTurn(i.guild, st);
+  await i.reply({ ...(await boardOf(i.guild, st)), flags: EPH });
+  const msg = await i.fetchReply().catch(() => null);
+  if (!msg) { clearTimeout(st.timer); return undefined; }
+  duel.register(msg.id, st);
+  if (st.ended) await onEnded(i.guild, st, i); // le Dresseur a commencé et a tout de suite mis l'équipe K.O.
+  return undefined;
+}
+
 async function onTrainerFight(i, trainerId) {
+  if (arena.getTrainer(i.guildId, trainerId)?.mode === 'turn') return startTrainerTurn(i, trainerId);
   if (busy.has(i.user.id)) return i.reply(disabled('⏳ Tu es déjà en plein combat.'));
   busy.add(i.user.id);
   try {

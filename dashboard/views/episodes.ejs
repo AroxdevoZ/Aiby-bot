@@ -1,0 +1,158 @@
+<%- include('partials/guild-head', { title: 'Épisodes VF', guild, active }) %>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('tv') %></span>
+    <h1>Épisodes VF du jour</h1>
+    <p class="muted">
+      Aiby annonce les épisodes VF qui sortent aujourd'hui, d'après le planning de bureau-des-otakus.fr.
+    </p>
+  </div>
+  <span class="badge <%= !values.enabled ? 'off' : (sendError || apiError) ? 'err' : 'on' %>">
+    <%= !values.enabled ? 'Désactivé' : (sendError || apiError) ? 'Erreur' : 'Actif' %>
+  </span>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+<% if (!hasKey) { %>
+  <div class="alert error">La clé de l'API du site est absente : ajoute <code>BUREAU_API_KEY=…</code> dans le fichier <code>.env</code> du bot, puis redémarre-le.</div>
+<% } %>
+<% if (sendError) { %>
+  <div class="alert error">Dernier problème d'envoi : <%= sendError %></div>
+<% } %>
+<% warnings.forEach(w => { %>
+  <div class="alert warning"><%= w %></div>
+<% }) %>
+
+<div class="cols">
+  <div class="settings">
+    <form method="post" action="<%= base %>" id="ep-form" class="panel">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <header>
+        <h2>Réglages</h2>
+        <p>Les heures sont celles de Paris. Dans Discord, chaque membre voit les heures de sortie dans son propre fuseau.</p>
+      </header>
+      <div class="fields">
+        <div class="field">
+          <span class="lbl">État</span>
+          <label class="toggle">
+            <input type="checkbox" name="enabled" <%= values.enabled ? 'checked' : '' %>>
+            <span class="slider"></span>
+            <span>Annonces activées</span>
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Salon des annonces *</span>
+            <select name="channelId">
+              <option value="">Sélectionner un salon</option>
+              <% channels.forEach(c => { %>
+                <option value="<%= c.id %>" <%= c.id === values.channelId ? 'selected' : '' %>>#<%= c.name %></option>
+              <% }) %>
+            </select>
+          </label>
+          <label class="field">
+            <span class="lbl">Rôle à mentionner</span>
+            <select name="roleId" id="role-select">
+              <option value="">Aucun</option>
+              <% roles.forEach(r => { %>
+                <option value="<%= r.id %>" <%= r.id === values.roleId ? 'selected' : '' %>>@<%= r.name %></option>
+              <% }) %>
+            </select>
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <span class="lbl">Récap quotidien</span>
+            <label class="toggle">
+              <input type="checkbox" name="recap" <%= values.recap ? 'checked' : '' %>>
+              <span class="slider"></span>
+              <span>Un message avec tous les épisodes du jour</span>
+            </label>
+          </div>
+          <label class="field">
+            <span class="lbl">Heure du récap</span>
+            <input type="time" name="recapTime" value="<%= values.recapTime %>" step="60" required>
+            <span class="hint">Si tu actives le module après cette heure, le récap du jour part dans la minute.</span>
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <span class="lbl">Alertes de sortie</span>
+            <label class="toggle">
+              <input type="checkbox" name="alerts" <%= values.alerts ? 'checked' : '' %>>
+              <span class="slider"></span>
+              <span>Un message à la sortie de chaque épisode</span>
+            </label>
+          </div>
+          <label class="field">
+            <span class="lbl">Couleur de la barre</span>
+            <span class="swatch"><input type="color" name="color" value="<%= values.color %>"></span>
+          </label>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary" type="submit">Enregistrer</button>
+        </div>
+      </div>
+    </form>
+
+    <section class="panel">
+      <header>
+        <h2>Aujourd'hui</h2>
+        <p>
+          <% if (recapSentToday) { %>Le récap du jour a déjà été envoyé.<% } else if (values.enabled && values.recap) { %>Récap prévu à <%= values.recapTime.replace(':', 'h') %>.<% } else { %>Aucun récap prévu.<% } %>
+        </p>
+      </header>
+      <% if (apiError) { %>
+        <div class="alert error">Impossible de joindre le site : <%= apiError %></div>
+      <% } else if (!today.length) { %>
+        <p class="muted">Aucun épisode VF au planning aujourd'hui.</p>
+      <% } else { %>
+        <ul class="ep-list">
+          <% today.forEach(r => { %>
+            <li>
+              <strong><%= r.time ? r.time.replace(':', 'h') : '—' %></strong>
+              <% if (r.work && r.work.url) { %><a href="<%= r.work.url %>" target="_blank" rel="noopener"><%= r.work.title %></a><% } else { %><%= r.work ? r.work.title : r.title %><% } %>
+              <span class="muted">· <%= r.label %><%= r.platform ? ' · ' + r.platform : '' %></span>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+      <form method="post" action="<%= base %>/test">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn ghost" type="submit" <%= !values.channelId ? 'disabled' : '' %>>Envoyer le récap maintenant (test, sans mention)</button>
+      </form>
+    </section>
+  </div>
+
+  <aside class="preview-col">
+    <div class="panel">
+      <header>
+        <h2>Aperçu</h2>
+        <p>Approximation du récap sur Discord.</p>
+      </header>
+      <div class="discord-msg" id="pv">
+        <div class="who">Aiby <span class="tag">APP</span></div>
+        <div class="content-line" id="pv-content"></div>
+        <div class="embed" id="pv-embed" style="border-left-color: <%= values.color %>">
+          <div class="embed-title link">📺 Épisodes VF du <%= todayLabel %></div>
+          <div class="embed-desc">
+            <% (today.length ? today.slice(0, 4) : [{ time: '16:00', title: 'Nom de l’anime', label: 'Saison 1 - Épisode 1', platform: 'Crunchyroll' }]).forEach(r => { %>
+              <div><strong><%= r.time || '—' %></strong> · <span class="link"><%= r.work ? r.work.title : r.title %></span> — <%= r.label %><%= r.platform ? ' — ' + r.platform : '' %></div>
+            <% }) %>
+          </div>
+          <div class="embed-foot"><%= today.length || 1 %> épisode(s) · Bureau des Otakus</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/episodes.js" defer></script>
+<%- include('partials/guild-foot') %>

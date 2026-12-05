@@ -223,4 +223,8 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS pet_rewards_user ON pet_rewards (guild_id, user_id, id DESC);
 `);
 
+// Migrations : colonnes ajoutées après la première version
+const hasColumn = (table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
+if (!hasColumn('pet_trainers', 'mode')) db.exec(`ALTER TABLE pet_trainers ADD COLUMN mode TEXT NOT NULL DEFAULT 'auto'`); // auto | turn
+
 module.exports = { db };

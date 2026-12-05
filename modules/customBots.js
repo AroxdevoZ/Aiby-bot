@@ -73,10 +73,12 @@ async function stop(guildId) {
   if (c) { c.destroy(); clients.delete(guildId); }
 }
 
-async function start(guildId, withContent = true) {
+async function start(guildId) {
   await stop(guildId);
   const cfg = getModuleConfig(guildId, MODULE, DEFAULTS);
   if (!cfg.enabled || !cfg.tokenEnc) return;
+  // Anti-spam des œufs de Pets : texte des messages lu seulement si l'intent est coché sur le portail
+  const withContent = await require('./messageContent').hasMessageContentIntent(decrypt(cfg.tokenEnc));
 
   const client = new Client({
     intents: [
@@ -101,8 +103,6 @@ async function start(guildId, withContent = true) {
     });
   } catch (err) {
     client.destroy();
-    // Intent « Message Content » non coché : on relance sans lui
-    if (withContent && err.code === 'DisallowedIntents') return start(guildId, false);
     throw err;
   }
 

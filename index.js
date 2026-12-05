@@ -3,9 +3,7 @@ const { Client, GatewayIntentBits, Partials } = require('discord.js');
 const { loadHandlers } = require('./loader');
 require('./database'); // initialise la base au démarrage
 
-// Anti-spam des œufs (longueur, répétitions) : Aiby essaie de lire le texte des messages.
-// Si « Message Content Intent » n'est pas coché sur le portail Discord, il redémarre sans (rien ne casse).
-const wantContent = !/^(false|0|non|no)$/i.test(String(process.env.MESSAGE_CONTENT_INTENT || '').trim());
+const { hasMessageContentIntent } = require('./modules/messageContent');
 
 function createClient(withContent) {
   const client = new Client({
@@ -28,13 +26,9 @@ process.on('unhandledRejection', (err) => console.error('[unhandledRejection]', 
 process.on('uncaughtException', (err) => console.error('[uncaughtException]', err));
 
 (async () => {
-  const client = createClient(wantContent);
-  try {
-    await client.login(process.env.DISCORD_TOKEN);
-  } catch (err) {
-    if (!wantContent || err.code !== 'DisallowedIntents') throw err;
-    console.warn('⚠️ « Message Content Intent » n’est pas coché sur le portail Discord : anti-spam des œufs partiel.');
-    client.destroy();
-    await createClient(false).login(process.env.DISCORD_TOKEN);
-  }
-})();
+  // Anti-spam des œufs (longueur, répétitions) : on lit le texte des messages seulement si
+  // « Message Content Intent » est coché sur le portail Discord (sinon la connexion serait refusée).
+  const withContent = await hasMessageContentIntent(process.env.DISCORD_TOKEN);
+  if (!withContent) console.warn('ℹ️ « Message Content Intent » non coché sur le portail Discord : anti-spam des œufs partiel.');
+  await createClient(withContent).login(process.env.DISCORD_TOKEN);
+})().catch((err) => console.error('[démarrage]', err));

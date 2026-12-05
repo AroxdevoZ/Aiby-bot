@@ -23,7 +23,7 @@
         <span class="pet-img"><% if (t.img) { %><img src="<%= t.img %>" alt=""><% } else { %><%- icon('swords') %><% } %></span>
         <span class="pet-info">
           <strong><%= t.name %></strong>
-          <span class="tiny muted"><%= '★'.repeat(t.difficulty) %><%= '☆'.repeat(5 - t.difficulty) %> · <%= t.team.length %> Pet(s) · <%= t.attempts %> tentative(s)</span>
+          <span class="tiny muted"><%= '★'.repeat(t.difficulty) %><%= '☆'.repeat(5 - t.difficulty) %> · <%= t.team.length %> Pet(s) · <%= t.attempts %> tentative(s) · <%= t.mode === 'turn' ? 'tour par tour' : 'auto' %></span>
           <span class="tiny"><%= t.team.map(m => `${m.name} (${m.level})`).join(', ') %></span>
           <% if (t.status !== 'draft') { %><span class="tiny muted"><%= t.stats.players %> joueur(s) · <%= t.stats.wins %> victoire(s)<%= t.status === 'active' ? ` · fin ${new Date(t.ends_at * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}` : '' %></span><% } %>
         </span>

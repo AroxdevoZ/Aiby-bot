@@ -302,7 +302,7 @@ module.exports = function registerPetRoutes(app, h) {
     next();
   }
   const trainerFromBody = (b) => ({
-    name: b.name, description: b.description, difficulty: str(b.difficulty), duration: str(b.duration), attempts: str(b.attempts),
+    name: b.name, description: b.description, difficulty: str(b.difficulty), duration: str(b.duration), attempts: str(b.attempts), mode: str(b.mode),
     team: [0, 1, 2, 3, 4, 5].map((n) => ({
       name: b[`t${n}_name`], speciesId: str(b[`t${n}_species`]) || null, stage: str(b[`t${n}_stage`]), level: str(b[`t${n}_level`]),
       atk: str(b[`t${n}_atk`]), def: str(b[`t${n}_def`]), hp: str(b[`t${n}_hp`]), type: b[`t${n}_type`],

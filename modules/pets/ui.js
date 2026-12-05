@@ -439,41 +439,65 @@ function duelSide(st, side) {
       `${hpBar(f.hp, f.maxHp)} ${fr(Math.max(0, f.hp))}/${fr(f.maxHp)}`,
       `⚔️ ${eff('atk')} · 🛡️ ${eff('def')}${f.type ? ` · ${catalog.typeEmoji(f.type)}` : ''}`,
       buffs.length ? buffs.join(' · ') : null,
+      d.team.length > 1 ? `-# ${d.team.map((m, i) => `${m.fighter.hp <= 0 ? '💀' : i === d.idx ? '▶️' : '⏳'} ${cut(m.fighter.name, 20)}`).join(' · ')}` : null,
     ].filter(Boolean).join('\n').slice(0, 1024),
     inline: true,
   };
 }
 
-function duelBoard(guild, st, { itemsFor = () => [] } = {}) {
-  const embed = new EmbedBuilder()
-    .setTitle(cut(`⚔️ Duel : ${st.a.name} contre ${st.b.name}`, 256))
-    .addFields(duelSide(st, 'a'), duelSide(st, 'b'), {
-      name: st.ended ? 'Journal' : `Journal · tour ${st.round}`,
-      value: st.log.slice(-6).map((l) => (l.round ? `\`T${l.round}\` ${l.text}` : l.text)).join('\n').slice(-1024) || '—',
-    });
+// scene : 'attachment://…' de l'image de la scène (Pets + barres de vie) ; sans elle, les barres sont en texte
+function duelBoard(guild, st, { itemsFor = () => [], scene = null } = {}) {
+  const trainer = st.kind === 'trainer';
+  const head = new EmbedBuilder().setTitle(cut(trainer ? `🧢 Combat contre ${st.b.name}` : `⚔️ Duel : ${st.a.name} contre ${st.b.name}`, 256));
+  const journal = {
+    name: st.ended ? 'Journal' : `Journal · tour ${st.round}`,
+    value: st.log.slice(-6).map((l) => (l.round ? `\`T${l.round}\` ${l.text}` : l.text)).join('\n').slice(-1024) || '—',
+  };
+  // Avec l'image : en-tête + scène en haut, journal en dessous ; sans : tout dans un seul embed
+  let body = head;
+  if (scene) {
+    head.setImage(scene);
+    body = new EmbedBuilder().addFields(journal);
+  } else {
+    head.addFields(duelSide(st, 'a'), duelSide(st, 'b'), journal);
+  }
+  const embeds = scene ? [head, body] : [head];
+  const color = (c) => embeds.forEach((e) => e.setColor(c));
 
   if (!st.ended) {
     const cur = st[st.turn];
-    embed.setColor(COLOR)
-      .setDescription(`🎯 **Tour ${st.round}** · à **${cur.name}** de jouer avec **${cut(cur.fighter.name, 60)}** — fin du tour ${ts(st.deadline)}`)
-      .setFooter({ text: 'Sans action à temps : attaque automatique. 3 tours manqués d’affilée = abandon.' });
+    color(COLOR);
+    head.setDescription(`🎯 **Tour ${st.round}** · à **${cur.name}** de jouer avec **${cut(cur.fighter.name, 60)}** — fin du tour ${ts(st.deadline)}`);
+    body.setFooter({ text: 'Sans action à temps : attaque automatique. 3 tours manqués d’affilée = abandon.' });
     const hasItems = itemsFor(cur.userId).length > 0;
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('pet:td:atk').setLabel('Attaquer').setEmoji('⚔️').setStyle(ButtonStyle.Danger),
       new ButtonBuilder().setCustomId('pet:td:item').setLabel('Objet').setEmoji('🎒').setStyle(ButtonStyle.Primary).setDisabled(!hasItems),
       new ButtonBuilder().setCustomId('pet:td:ff').setLabel('Abandonner').setEmoji('🏳️').setStyle(ButtonStyle.Secondary),
     );
-    return { content: `<@${cur.userId}>, à toi de jouer !`, embeds: [embed], components: [row], allowedMentions: { users: [cur.userId] } };
+    if (trainer) return { content: '', embeds, components: [row], allowedMentions: { parse: [] } };
+    return { content: `<@${cur.userId}>, à toi de jouer !`, embeds, components: [row], allowedMentions: { users: [cur.userId] } };
   }
 
   const r = st.result;
+  if (trainer) {
+    const t = st.trainer;
+    const top = r.forfeit ? `🏳️ Tu as abandonné face à **${t.name}**.`
+      : r.winner === 'a' ? `🏆 **Victoire !** Tu as battu **${t.name}** !`
+        : r.winner === 'draw' ? `🤝 **Match nul** contre ${t.name} (limite de ${st.cfg.battle.maxRounds} tours).`
+          : `💀 **Défaite…** ${t.name} est trop fort cette fois.`;
+    const lines = [top, ...rewardLines(guild.id, r.reward), r.winner === 'a' ? null : `-# Tentatives restantes : ${r.tries.left}/${t.attempts}`].filter(Boolean);
+    color(r.winner === 'a' ? GOOD : BAD);
+    head.setDescription(lines.join('\n').slice(0, 4000));
+    return { content: '', embeds, components: [], allowedMentions: { parse: [] } };
+  }
   const winName = r.winner === 'draw' ? null : st[r.winner].name;
-  const head = {
+  const top = {
     ko: `🏆 **${winName}** remporte le duel en ${st.round} tour(s) !`,
     forfeit: `🏳️ **${r.forfeit ? st[r.forfeit].name : ''}** abandonne : victoire de **${winName}** !`,
     rounds: `🤝 **Match nul** : limite de ${st.cfg.battle.maxRounds} tours atteinte.`,
   }[r.reason];
-  const lines = [head];
+  const lines = [top];
   if (r.rewarded.ok) {
     for (const side of ['a', 'b']) {
       const rl = rewardLines(guild.id, r.rewards[side]);
@@ -482,8 +506,9 @@ function duelBoard(guild, st, { itemsFor = () => [] } = {}) {
   } else {
     lines.push(`-# Combat amical, sans récompense : ${r.rewarded.reason.replace(/<@\d+>/g, 'un joueur')}.`);
   }
-  embed.setColor(r.winner === 'draw' ? GOLD : GOOD).setDescription(lines.join('\n').slice(0, 4000));
-  return { content: '', embeds: [embed], components: [], allowedMentions: { parse: [] } };
+  color(r.winner === 'draw' ? GOLD : GOOD);
+  head.setDescription(lines.join('\n').slice(0, 4000));
+  return { content: '', embeds, components: [], allowedMentions: { parse: [] } };
 }
 
 // ---------- Dresseurs ----------
@@ -500,22 +525,24 @@ function trainerEmbed(guild, t, { compact = false } = {}) {
     .setDescription([t.description, active ? `Disponible jusqu’à ${ts(t.ends_at, 'f')} (${ts(t.ends_at)})` : '**Ce Dresseur est reparti.**'].filter(Boolean).join('\n\n'))
     .addFields(
       { name: 'Difficulté', value: STAR(t.difficulty), inline: true },
-      { name: 'Tentatives', value: `${t.attempts} par membre`, inline: true },
+      { name: 'Tentatives', value: `${t.attempts} par membre · ${t.mode === 'turn' ? 'tour par tour' : 'combat auto'}`, inline: true },
       { name: 'Bilan', value: `${stats.wins} victoire(s) · ${stats.players} joueur(s)`, inline: true },
     );
   if (!compact) embed.addFields({ name: `Équipe (${t.team.length})`, value: team.join('\n').slice(0, 1024) });
   embed.addFields({ name: 'Récompenses', value: `🏆 Victoire : ${rw(w)}\n🎗️ Défaite : ${rw(l)}` });
   const img = images.attach(guild.id, t.image, `trainer${t.id}.png`);
-  if (img.url) embed.setThumbnail(img.url);
-  return { embed, files: img.files, active };
+  // Discord place toujours la grande image en bas d'un embed : pour l'avoir en grand AU-DESSUS,
+  // elle a son propre embed, affiché juste avant la fiche
+  const banner = img.url ? new EmbedBuilder().setColor(embed.data.color).setImage(img.url) : null;
+  return { embed, banner, files: img.files, active };
 }
 
 function trainerPanel(guild, t) {
-  const { embed, files, active } = trainerEmbed(guild, t);
+  const { embed, banner, files, active } = trainerEmbed(guild, t);
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`pet:tr:${t.id}`).setLabel(active ? 'Affronter' : 'Terminé').setEmoji('⚔️').setStyle(ButtonStyle.Danger).setDisabled(!active),
   );
-  return { embeds: [embed], components: [row], files, attachments: [], allowedMentions: { parse: [] } };
+  return { embeds: banner ? [banner, embed] : [embed], components: [row], files, attachments: [], allowedMentions: { parse: [] } };
 }
 
 // ---------- Boss ----------

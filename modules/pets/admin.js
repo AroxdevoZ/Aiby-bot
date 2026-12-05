@@ -303,7 +303,7 @@ async function trainerGroup(i, sub) {
     if (team.error) return i.editReply(ko(`${team.error} Format : \`espece:niveau, espece:niveau\`.`));
     const parsed = arena.parseTrainer(g, {
       name: i.options.getString('nom', true), description: i.options.getString('description') || '',
-      difficulty: i.options.getInteger('difficulte') || 1, team: team.team,
+      difficulty: i.options.getInteger('difficulte') || 1, team: team.team, mode: i.options.getString('combat') || 'auto',
       duration: i.options.getInteger('duree') ?? '', attempts: i.options.getInteger('tentatives') ?? '',
       rewards: {
         win: { coins: i.options.getInteger('coins_victoire') || 0, exp: i.options.getInteger('exp_victoire') || 0 },

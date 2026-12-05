@@ -38,6 +38,10 @@
               <select name="difficulty"><% [1,2,3,4,5].forEach(n => { %><option value="<%= n %>" <%= (t ? t.difficulty : 2) === n ? 'selected' : '' %>><%= '★'.repeat(n) %><%= '☆'.repeat(5 - n) %></option><% }) %></select></label>
           </div>
           <label class="field"><span class="lbl">Description / réplique</span><textarea name="description" rows="2" maxlength="500" placeholder="Mes Pets sont durs comme la roche !"><%= t ? t.description : '' %></textarea></label>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="mode" value="auto" <%= !t || t.mode !== 'turn' ? 'checked' : '' %>><strong>Combat automatique</strong><span class="hint">Le combat se joue tout seul, en quelques secondes.</span></label>
+            <label class="choice"><input type="radio" name="mode" value="turn" <%= t && t.mode === 'turn' ? 'checked' : '' %>><strong>Tour par tour</strong><span class="hint">Le joueur choisit : attaquer, utiliser un objet ou abandonner. Le Dresseur répond tout seul.</span></label>
+          </div>
           <div class="grid-2">
             <label class="field"><span class="lbl">Tentatives par membre</span><input type="number" name="attempts" min="1" max="100" value="<%= t ? t.attempts : cfg.trainers.attempts %>"></label>
             <label class="field"><span class="lbl">Durée de disponibilité (min)</span><input type="number" name="duration" min="5" max="43200" value="<%= t ? t.duration : cfg.trainers.duration %>"><span class="hint">1440 = 24 h.</span></label>

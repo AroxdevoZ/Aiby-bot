@@ -28,11 +28,11 @@ const q = {
   trainer: db.prepare('SELECT * FROM pet_trainers WHERE id = ?'),
   countTrainers: db.prepare('SELECT COUNT(*) AS n FROM pet_trainers WHERE guild_id = ?'),
   addTrainer: db.prepare(`
-    INSERT INTO pet_trainers (guild_id, name, description, image, difficulty, team, duration, attempts, rewards)
-    VALUES (@guild_id, @name, @description, @image, @difficulty, @team, @duration, @attempts, @rewards)`),
+    INSERT INTO pet_trainers (guild_id, name, description, image, difficulty, team, duration, attempts, rewards, mode)
+    VALUES (@guild_id, @name, @description, @image, @difficulty, @team, @duration, @attempts, @rewards, @mode)`),
   updTrainer: db.prepare(`
     UPDATE pet_trainers SET name = @name, description = @description, difficulty = @difficulty, team = @team,
-      duration = @duration, attempts = @attempts, rewards = @rewards WHERE id = @id AND guild_id = @guild_id`),
+      duration = @duration, attempts = @attempts, rewards = @rewards, mode = @mode WHERE id = @id AND guild_id = @guild_id`),
   setTrainerImage: db.prepare('UPDATE pet_trainers SET image = ? WHERE id = ?'),
   launchTrainer: db.prepare(`UPDATE pet_trainers SET status = 'active', starts_at = ?, ends_at = ?, channel_id = ?, message_id = NULL WHERE id = ?`),
   trainerMessage: db.prepare('UPDATE pet_trainers SET message_id = ? WHERE id = ?'),
@@ -199,6 +199,7 @@ function parseTrainer(guildId, raw) {
     trainer: {
       name, description: cleanDesc(raw.description),
       difficulty: int(raw.difficulty, 1, 1, 5),
+      mode: raw.mode === 'turn' ? 'turn' : 'auto',
       team: JSON.stringify(team),
       duration: int(raw.duration, cfg.trainers.duration, 5, 60 * 24 * 30),
       attempts: int(raw.attempts, cfg.trainers.attempts, 1, 100),
@@ -250,7 +251,8 @@ const trainerTries = (t, userId) => {
 };
 const expiredTrainers = () => q.expiredTrainers.all(now()).map(trainerOf);
 
-function fightTrainer(guildId, userId, trainerId) {
+// Le membre peut-il affronter ce Dresseur maintenant ? Renvoie { ok, trainer, team, foes } ou { ok: false, reason }
+function trainerCheck(guildId, userId, trainerId) {
   const cfg = loadConfig(guildId);
   if (!cfg.enabled) return { ok: false, reason: 'Le système de Pets est désactivé.' };
   const t = getTrainer(guildId, trainerId);
@@ -260,20 +262,35 @@ function fightTrainer(guildId, userId, trainerId) {
   if (tries.left <= 0) return { ok: false, reason: `Tu as utilisé tes ${t.attempts} tentative(s) contre **${t.name}**.` };
   const team = playerTeam(guildId, userId);
   if (!team.length) return { ok: false, reason: 'Tu n’as pas de Pet actif. Choisis-en un avec `/pet equipe`.' };
-
   const foes = t.team.map((m) => ({ ...m, maxHp: m.hp, image: m.speciesId ? catalog.getSpecies(guildId, m.speciesId)?.forms?.[m.stage]?.image : null }));
-  const result = battle.fightTeams(team, foes, { battle: cfg.battle });
-  const won = result.winner === 'a';
+  return { ok: true, trainer: t, team, foes };
+}
+
+// Enregistre un combat contre un Dresseur (auto ou tour par tour) et donne les récompenses.
+// Un abandon compte comme une tentative perdue, sans récompense.
+function recordTrainerFight(guildId, userId, t, { petIds, winner, rounds, dealtA, log = [], forfeit = false }) {
+  const won = winner === 'a';
   const battleId = Number(q.addBattle.run({
-    guild_id: guildId, kind: 'trainer', user_a: userId, user_b: null, pet_a: team[0].petId, pet_b: null, trainer_id: t.id, event_id: null,
-    winner: result.winner, rounds: result.rounds, damage: result.dealt.a, rewarded: 1, summary: summary(result),
+    guild_id: guildId, kind: 'trainer', user_a: userId, user_b: null, pet_a: petIds[0], pet_b: null, trainer_id: t.id, event_id: null,
+    winner, rounds, damage: dealtA, rewarded: forfeit ? 0 : 1, summary: JSON.stringify({ log: log.slice(-12), forfeit }),
   }).lastInsertRowid);
-  for (const f of team) pets.recordResult(f.petId, won ? 'win' : result.winner === 'draw' ? 'draw' : 'lose');
+  for (const id of petIds) pets.recordResult(id, won ? 'win' : winner === 'draw' ? 'draw' : 'lose');
   const r = won ? t.rewards.win : t.rewards.lose;
-  const reward = pets.giveReward(guildId, userId, {
-    source: 'trainer', sourceId: t.id, coins: r?.coins || 0, exp: r?.exp || 0, petIds: team.map((f) => f.petId), note: `Dresseur ${t.name}`,
+  const reward = forfeit ? null : pets.giveReward(guildId, userId, {
+    source: 'trainer', sourceId: t.id, coins: r?.coins || 0, exp: r?.exp || 0, petIds, note: `Dresseur ${t.name}`,
   });
-  return { ok: true, battleId, trainer: t, team, foes, result, won, reward, tries: trainerTries(t, userId) };
+  return { battleId, won, reward, tries: trainerTries(t, userId) };
+}
+
+// Combat automatique contre un Dresseur
+function fightTrainer(guildId, userId, trainerId) {
+  const c = trainerCheck(guildId, userId, trainerId);
+  if (!c.ok) return c;
+  const result = battle.fightTeams(c.team, c.foes, { battle: loadConfig(guildId).battle });
+  const rec = recordTrainerFight(guildId, userId, c.trainer, {
+    petIds: c.team.map((f) => f.petId), winner: result.winner, rounds: result.rounds, dealtA: result.dealt.a, log: result.log.map(battle.describe),
+  });
+  return { ok: true, trainer: c.trainer, team: c.team, foes: c.foes, result, ...rec };
 }
 
 // ---------- Boss ----------
@@ -434,7 +451,7 @@ module.exports = {
   MAX_TRAINERS, MAX_BOSSES, MAX_TEAM,
   playerTeam, duelProblem, duelRewarded, recordDuel, runDuel,
   listTrainers, getTrainer, parseTrainer, createTrainer, updateTrainer, setTrainerImage, deleteTrainer,
-  launchTrainer, setTrainerMessage, endTrainer, trainerStats, trainerTries, expiredTrainers, fightTrainer,
+  launchTrainer, setTrainerMessage, endTrainer, trainerStats, trainerTries, expiredTrainers, trainerCheck, recordTrainerFight, fightTrainer,
   listBosses, getBoss, parseBoss, createBoss, updateBoss, setBossImage, deleteBoss,
   activeEvent, getEvent, listEvents, contributions, expiredEvents, setEventMessage, summonBoss, attackBoss, finishBoss, deleteEvent,
   recentBattles, userBattles,
