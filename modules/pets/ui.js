@@ -255,9 +255,15 @@ function shopView(guild, userId) {
       })),
     ));
   }
-  components.push(new ActionRowBuilder().addComponents(
+  const nav = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('pet:inc').setLabel('Mon incubateur').setEmoji('🐣').setStyle(ButtonStyle.Secondary),
-  ));
+  );
+  // Ouverte depuis la boutique du serveur : on peut y revenir
+  const eco = economy.loadConfig(guild.id);
+  if (eco.enabled && eco.shop.enabled) {
+    nav.addComponents(new ButtonBuilder().setCustomId('shop:page:0').setLabel('Boutique du serveur').setEmoji('🛒').setStyle(ButtonStyle.Secondary));
+  }
+  components.push(nav);
   return { embeds: [embed], components, files: [], attachments: [] };
 }
 

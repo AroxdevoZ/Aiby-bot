@@ -28,6 +28,18 @@ module.exports = function registerPetRoutes(app, h) {
   });
   const fr = (n) => Number(n || 0).toLocaleString('fr-FR');
 
+  // Le panneau de la boutique sur Discord liste les œufs : mis à jour après chaque changement
+  // des réglages, des œufs, de leur contenu ou de leurs images
+  const SHOP_PATHS = /^\/guild\/\d+\/pets(\/(eggs|species|image)(\/.*)?)?$/;
+  app.use('/guild/:guildId/pets', (req, res, next) => {
+    if (req.method === 'POST' && SHOP_PATHS.test(req.originalUrl.split('?')[0])) {
+      res.on('finish', () => {
+        if (req.guild && res.statusCode < 400) require('../modules/shopDiscord').refreshPanel(req.guild).catch(() => {});
+      });
+    }
+    next();
+  });
+
   // ---------- Réglages ----------
   app.get('/guild/:guildId/pets', requireLogin, requireGuildAdmin, (req, res) => {
     const guild = req.guild;
