@@ -389,11 +389,6 @@ async function bossGroup(i, sub) {
   return undefined;
 }
 
-// Le panneau de la boutique sur Discord liste les œufs : on le met à jour après un changement
-function refreshShop(i) {
-  require('../shopDiscord').refreshPanel(i.guild).catch(() => {});
-}
-
 async function run(i) {
   if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
     return i.reply({ content: '⛔ Tu n’as pas la permission d’utiliser cette commande.', flags: EPH });
@@ -404,8 +399,8 @@ async function run(i) {
   try {
     switch (group) {
       case 'pet': return await petGroup(i, sub);
-      case 'oeuf': return await eggGroup(i, sub).finally(() => refreshShop(i));
-      case 'pets': return await configGroup(i).finally(() => refreshShop(i));
+      case 'oeuf': return await eggGroup(i, sub);
+      case 'pets': return await configGroup(i);
       case 'dresseur': return await trainerGroup(i, sub);
       case 'boss': return await bossGroup(i, sub);
       default: return i.editReply(ko('Commande inconnue.'));

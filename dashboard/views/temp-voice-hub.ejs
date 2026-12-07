@@ -1,0 +1,144 @@
+<%- include('partials/guild-head', { title: hub ? hub.name : 'Nouveau hub', guild, active }) %>
+
+<a class="crumb" href="<%= base %>"><%- icon('arrow-left') %> Tous les hubs</a>
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('volume') %></span>
+    <h1><%= hub ? hub.name : 'Nouveau hub' %></h1>
+    <p class="muted">Quand un membre rejoint ce salon vocal, Aiby lui crée son propre salon et l'y déplace.</p>
+  </div>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+<% if (hub && hub.missing) { %>
+  <div class="alert error">Le salon de ce hub a été supprimé sur Discord. Choisis un autre salon ou laisse Aiby en créer un nouveau.</div>
+<% } %>
+<% if (missing.length) { %>
+  <div class="alert warning">Permissions manquantes pour le bot : <%= missing.map(p => p.label).join(', ') %>.</div>
+<% } %>
+
+<div class="cols">
+  <div class="settings">
+    <form method="post" action="<%= hub ? base + '/' + hub.id : base + '/new' %>" id="hub-form" class="panel">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <header>
+        <h2>Hub</h2>
+        <p>Le salon vocal que les membres rejoignent pour obtenir leur salon.</p>
+      </header>
+      <div class="fields">
+        <label class="field">
+          <span class="lbl">Salon hub *</span>
+          <select name="channelId" id="hub-channel" required>
+            <option value="<%= NEW %>" <%= values.channelId === NEW ? 'selected' : '' %>>➕ Créer un nouveau salon vocal</option>
+            <% channels.forEach(c => { %>
+              <option value="<%= c.id %>" <%= c.id === values.channelId ? 'selected' : '' %>>🔊 <%= c.name %><%= c.category ? ' — ' + c.category : '' %></option>
+            <% }) %>
+          </select>
+        </label>
+
+        <div class="grid-2" id="new-hub-fields">
+          <label class="field">
+            <span class="lbl">Nom du nouveau salon</span>
+            <input type="text" name="newName" maxlength="100" value="<%= values.newName %>">
+          </label>
+          <label class="field">
+            <span class="lbl">Dans la catégorie</span>
+            <select name="newParentId">
+              <option value="">Aucune</option>
+              <% categories.forEach(c => { %>
+                <option value="<%= c.id %>" <%= c.id === values.newParentId ? 'selected' : '' %>><%= c.name %></option>
+              <% }) %>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <h3 class="sub top-gap"><%- icon('settings') %> Salons créés</h3>
+      <div class="fields">
+        <label class="field">
+          <span class="lbl">Nom des salons</span>
+          <input type="text" name="nameTemplate" id="tpl" maxlength="100" value="<%= values.nameTemplate %>" placeholder="<%= DEFAULT_TEMPLATE %>">
+          <span class="hint">
+            Variables : <code>{displayname}</code> pseudo sur le serveur, <code>{username}</code> nom d'utilisateur,
+            <code>{hub}</code> nom du hub, <code>{count}</code> numéro du salon.
+          </span>
+        </label>
+
+        <label class="field">
+          <span class="lbl">Catégorie des salons</span>
+          <select name="categoryId">
+            <option value="">Même catégorie que le hub</option>
+            <% categories.forEach(c => { %>
+              <option value="<%= c.id %>" <%= c.id === values.categoryId ? 'selected' : '' %>><%= c.name %></option>
+            <% }) %>
+          </select>
+          <span class="hint">Les salons reprennent les permissions de cette catégorie.</span>
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Limite de membres</span>
+            <input type="number" name="userLimit" min="0" max="99" step="1" value="<%= values.userLimit %>">
+            <span class="hint">0 = illimité. Le propriétaire peut la changer avec <code>/voice-limit</code>.</span>
+          </label>
+          <label class="field">
+            <span class="lbl">Débit audio (kbps)</span>
+            <input type="number" name="bitrate" min="8" max="384" step="1" value="<%= values.bitrate %>" placeholder="64">
+            <span class="hint">Vide = 64 kbps. Ton serveur autorise jusqu'à <%= maxBitrate %> kbps.</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <span class="lbl">Message d'accueil</span>
+          <label class="toggle">
+            <input type="checkbox" name="welcome" <%= values.welcome ? 'checked' : '' %>>
+            <span class="slider"></span>
+            <span>Envoyer la liste des commandes dans le chat du salon créé</span>
+          </label>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary" type="submit"><%= hub ? 'Enregistrer' : 'Créer le hub' %></button>
+          <a class="btn ghost" href="<%= base %>">Abandonner</a>
+        </div>
+      </div>
+    </form>
+
+    <% if (hub) { %>
+      <section class="panel">
+        <header>
+          <h2>Supprimer le hub</h2>
+          <p>Les salons temporaires déjà ouverts restent jusqu'à ce qu'ils se vident.</p>
+        </header>
+        <form method="post" action="<%= base %>/<%= hub.id %>/delete" data-confirm="Supprimer ce hub ?" class="fields">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <label class="toggle">
+            <input type="checkbox" name="deleteChannel">
+            <span class="slider"></span>
+            <span>Supprimer aussi le salon vocal sur Discord</span>
+          </label>
+          <div><button class="btn danger" type="submit">Supprimer le hub</button></div>
+        </form>
+      </section>
+    <% } %>
+  </div>
+
+  <aside class="preview-col">
+    <div class="panel">
+      <header>
+        <h2>Aperçu</h2>
+        <p>Le salon créé pour un membre nommé « Aroxd ».</p>
+      </header>
+      <div class="tv-preview">
+        <div class="tv-cat"><%- icon('chevron-down') %> <span id="pv-cat">CATÉGORIE</span></div>
+        <div class="tv-chan"><%- icon('volume') %> <span id="pv-name"></span><span class="tv-limit" id="pv-limit"></span></div>
+        <div class="tv-user"><span class="tv-avatar">A</span> Aroxd</div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/temp-voice.js" defer></script>
+<%- include('partials/guild-foot') %>

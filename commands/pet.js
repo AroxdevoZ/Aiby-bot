@@ -24,6 +24,7 @@ module.exports = {
     .addSubcommand((s) => s.setName('renommer').setDescription('Donner un surnom à un Pet')
       .addStringOption((o) => petOpt(o))
       .addStringOption((o) => o.setName('nom').setDescription('Nouveau surnom (vide = nom de l’espèce)').setMaxLength(32)))
+    .addSubcommand((s) => s.setName('relacher').setDescription('Relâcher un Pet (il disparaît définitivement)').addStringOption((o) => petOpt(o)))
     .addSubcommand((s) => s.setName('stats').setDescription('Consulter les statistiques Pets d’un membre').addUserOption((o) => memberOpt(o)))
     .addSubcommand((s) => s.setName('classement').setDescription('Consulter les classements')
       .addStringOption((o) => o.setName('type').setDescription('Classement à afficher').addChoices(

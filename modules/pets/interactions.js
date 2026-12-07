@@ -134,6 +134,11 @@ async function runPetCommand(i) {
       pets.rename(i.guildId, i.user.id, p.id, i.options.getString('nom') || '');
       return i.reply({ ...ui.petCard(guild, pets.getPet(i.guildId, p.id), { viewerId: i.user.id }), flags: EPH });
     }
+    case 'relacher': {
+      const p = petOption(i, i.user.id);
+      if (!p) return i.reply(disabled('❌ Ce Pet ne t’appartient pas.'));
+      return i.reply({ ...ui.releaseConfirm(guild, p), flags: EPH });
+    }
     case 'stats': {
       const user = i.options.getUser('membre') || i.user;
       await guild.members.fetch(user.id).catch(() => null);
@@ -646,6 +651,19 @@ async function handleComponent(i) {
       if (!p) return i.reply(disabled('❌ Ce Pet n’existe plus.'));
       const view = ui.petCard(guild, p, { viewerId: i.user.id });
       return i.isFromMessage() && (isEphemeral(i) || invokerOf(i) === i.user.id) ? i.update(view) : i.reply({ ...view, flags: EPH });
+    }
+    case 'rel': {
+      const p = pets.getPet(i.guildId, args[0]);
+      if (!p || p.user_id !== i.user.id) return i.reply(disabled('❌ Ce Pet ne t’appartient pas.'));
+      return show(i, ui.releaseConfirm(guild, p));
+    }
+    case 'relok': {
+      if (duel.isBusy(i.user.id) || busy.has(i.user.id)) return i.reply(disabled('⏳ Termine d’abord ton combat en cours.'));
+      const r = pets.releasePet(i.guildId, i.user.id, Number(args[0]));
+      if (!r.ok) return show(i, ui.notice(`❌ ${r.reason}`));
+      const sp = catalog.getSpecies(i.guildId, r.pet.species_id);
+      const next = r.newActive ? `\n⭐ **${pets.displayName(catalog.getSpecies(i.guildId, r.newActive.species_id), r.newActive)}** devient ton Pet actif.` : '';
+      return show(i, ui.notice(`🕊️ **${pets.displayName(sp, r.pet)}** a été relâché. Bonne route !${next}`, ui.COLOR));
     }
     case 'teamactive': {
       const r = pets.setTeamSlot(i.guildId, i.user.id, Number(i.values?.[0]), 1);

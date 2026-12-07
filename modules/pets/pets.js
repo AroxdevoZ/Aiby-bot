@@ -205,6 +205,24 @@ const rename = (guildId, userId, petId, nickname) => {
 };
 
 const deletePet = (guildId, petId) => q.del.run(Number(petId), guildId).changes > 0;
+
+// Le membre relâche un de ses Pets : il est supprimé pour de bon.
+// Si c'était le Pet actif, son meilleur Pet restant (niveau le plus haut) prend la place.
+const releasePet = db.transaction((guildId, userId, petId) => {
+  const pet = getPet(guildId, petId);
+  if (!pet || pet.user_id !== userId) return { ok: false, reason: 'Ce Pet ne t’appartient pas.' };
+  q.del.run(pet.id, guildId);
+  let newActive = null;
+  if (pet.team_slot === 1) {
+    const rest = listPets(guildId, userId).sort((a, b) => b.level - a.level || b.exp - a.exp);
+    if (rest.length) {
+      newActive = rest[0];
+      // Il quitte sa place d'équipe éventuelle pour devenir le Pet actif
+      q.setSlot.run(1, newActive.id);
+    }
+  }
+  return { ok: true, pet, newActive };
+});
 const recordResult = (petId, result) => q.record.run(result === 'win' ? 1 : 0, result === 'lose' ? 1 : 0, result === 'draw' ? 1 : 0, petId);
 
 // ---------- Récompenses (coins + EXP) ----------
@@ -265,6 +283,6 @@ function displayName(sp, pet) {
 module.exports = {
   MAX_PETS_PER_USER,
   computeStats, getPet, listPets, countPets, getTeam, activePet, createPet,
-  addExp, evolutionStatus, evolve, recalc, setTeamSlot, setTeam, leaveTeam, rename, deletePet, recordResult,
+  addExp, evolutionStatus, evolve, recalc, setTeamSlot, setTeam, leaveTeam, rename, deletePet, releasePet, recordResult,
   giveReward, userStats, leaderboard, totals, displayName,
 };

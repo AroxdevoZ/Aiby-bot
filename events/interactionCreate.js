@@ -2,7 +2,6 @@ const { Events, MessageFlags } = require('discord.js');
 const { handleReactionRoleComponent } = require('../modules/reactionRoles');
 const { handleShopInteraction } = require('../modules/shopDiscord');
 const pets = require('../modules/pets/interactions');
-const animeSearch = require('../modules/animeSearch');
 
 module.exports = {
   name: Events.InteractionCreate,
@@ -31,12 +30,6 @@ module.exports = {
       // Système de Pets : boutons, menus et fenêtres « pet:… »
       if ((interaction.isMessageComponent() || interaction.isModalSubmit()) && interaction.customId.startsWith('pet:')) {
         await pets.handleComponent(interaction);
-        return;
-      }
-
-      // Recherche d'animes / mangas : menu de choix « search:… »
-      if (interaction.isStringSelectMenu() && interaction.customId.startsWith('search:')) {
-        await animeSearch.handleComponent(interaction);
         return;
       }
 

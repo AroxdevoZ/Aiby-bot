@@ -143,11 +143,14 @@
         <div class="embed" id="pv-embed" style="border-left-color: <%= values.color %>">
           <div class="embed-title link">📺 Épisodes VF du <%= todayLabel %></div>
           <div class="embed-desc">
-            <% (today.length ? today.slice(0, 4) : [{ time: '16:00', title: 'Nom de l’anime', label: 'Saison 1 - Épisode 1', platform: 'Crunchyroll' }]).forEach(r => { %>
-              <div><strong><%= r.time || '—' %></strong> · <span class="link"><%= r.work ? r.work.title : r.title %></span> — <%= r.label %><%= r.platform ? ' — ' + r.platform : '' %></div>
+            <% (today.length ? today.slice(0, 5) : [{ time: '16:00', title: 'Nom de l’anime', season: 2, number: 7, platform: 'Crunchyroll' }]).forEach(r => { %>
+              <div class="ep-pv">
+                <code><%= r.time || '--:--' %></code> <strong class="link"><%= r.work ? r.work.title : r.title %></strong>
+                <small><%= r.number == null ? r.label : (r.season > 1 ? 'S' + r.season + ' · ' : '') + 'Ép. ' + r.number %><% if (r.platform) { %> · <em><%= r.platform %></em><% } %></small>
+              </div>
             <% }) %>
           </div>
-          <div class="embed-foot"><%= today.length || 1 %> épisode(s) · Bureau des Otakus</div>
+          <div class="embed-foot"><%= today.length || 1 %> épisode(s) · heures de Paris · Bureau des Otakus</div>
         </div>
       </div>
     </div>

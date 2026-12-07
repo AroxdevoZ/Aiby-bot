@@ -121,11 +121,33 @@ function petCard(guild, pet, { viewerId = null, back = null } = {}) {
       new ButtonBuilder().setCustomId(`pet:active:${pet.id}`).setLabel('Pet actif').setEmoji('⭐').setStyle(ButtonStyle.Secondary).setDisabled(pet.team_slot === 1),
       new ButtonBuilder().setCustomId(`pet:evo:${pet.id}`).setLabel('Évoluer').setEmoji('🧬').setStyle(ButtonStyle.Success).setDisabled(!evo.ready),
       new ButtonBuilder().setCustomId(`pet:ren:${pet.id}`).setLabel('Renommer').setEmoji('✏️').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`pet:rel:${pet.id}`).setLabel('Relâcher').setEmoji('🕊️').setStyle(ButtonStyle.Secondary),
     );
   }
   if (back) row.addComponents(new ButtonBuilder().setCustomId(back).setLabel('Collection').setEmoji('📚').setStyle(ButtonStyle.Secondary));
   if (row.components.length) rows.push(row);
   return { embeds: [embed], components: rows, files: img.files, attachments: [], allowedMentions: { parse: [] } };
+}
+
+// Confirmation avant de relâcher un Pet (suppression définitive)
+function releaseConfirm(guild, pet) {
+  const sp = catalog.getSpecies(guild.id, pet.species_id);
+  const rar = rarityOf(sp?.rarity);
+  const embed = new EmbedBuilder()
+    .setColor(BAD)
+    .setTitle(`🕊️ Relâcher ${pets.displayName(sp, pet)} ?`)
+    .setDescription([
+      `${rar.emoji} **${pets.displayName(sp, pet)}** · Niv. ${pet.level} · Pet #${pet.id}`,
+      'Il retournera à la nature et **disparaîtra définitivement** de ta collection, avec son niveau et son EXP. Impossible de revenir en arrière.',
+      pet.team_slot === 1 ? '⭐ C’est ton **Pet actif** : ton Pet de plus haut niveau prendra sa place.' : null,
+    ].filter(Boolean).join('\n\n'));
+  const img = images.attach(guild.id, sp?.forms?.[pet.stage]?.image, 'pet.png');
+  if (img.url) embed.setThumbnail(img.url);
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`pet:relok:${pet.id}`).setLabel('Oui, le relâcher').setEmoji('🕊️').setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId(`pet:card:${pet.id}`).setLabel('Annuler').setStyle(ButtonStyle.Secondary),
+  );
+  return { content: '', embeds: [embed], components: [row], files: img.files, attachments: [], allowedMentions: { parse: [] } };
 }
 
 // ---------- Collection ----------
@@ -255,15 +277,9 @@ function shopView(guild, userId) {
       })),
     ));
   }
-  const nav = new ActionRowBuilder().addComponents(
+  components.push(new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('pet:inc').setLabel('Mon incubateur').setEmoji('🐣').setStyle(ButtonStyle.Secondary),
-  );
-  // Ouverte depuis la boutique du serveur : on peut y revenir
-  const eco = economy.loadConfig(guild.id);
-  if (eco.enabled && eco.shop.enabled) {
-    nav.addComponents(new ButtonBuilder().setCustomId('shop:page:0').setLabel('Boutique du serveur').setEmoji('🛒').setStyle(ButtonStyle.Secondary));
-  }
-  components.push(nav);
+  ));
   return { embeds: [embed], components, files: [], attachments: [] };
 }
 
@@ -692,6 +708,6 @@ function statsView(guild, userId) {
 module.exports = {
   COLOR, GOOD, BAD, GOLD, BOARDS,
   cut, fr, bar, hpBar, money, notice, canPost, rewardLines, componentEmoji,
-  petCard, collectionView, teamView, shopView, eggView, incubatorView, hatchAnnounce,
+  petCard, releaseConfirm, collectionView, teamView, shopView, eggView, incubatorView, hatchAnnounce,
   battleEmbed, playBattle, duelInvite, duelBoard, trainerEmbed, trainerPanel, bossPanel, bossBoard, leaderboardView, statsView, STAR,
 };

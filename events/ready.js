@@ -8,6 +8,7 @@ const economy = require('../modules/economy');
 const deleteAudit = require('../modules/deleteAudit');
 const auditLog = require('../modules/auditLog');
 const pets = require('../modules/pets/interactions');
+const tempVoice = require('../modules/tempVoice');
 
 module.exports = {
   name: Events.ClientReady,
@@ -16,6 +17,7 @@ module.exports = {
     levels.startVoice(client); // XP vocal : pour le bot principal comme pour les bots perso
     economy.startVoice(client); // coins en vocal, idem
     deleteAudit.primeAll(client).catch(() => {}); // pour savoir qui supprime les messages
+    tempVoice.start(client).catch((err) => console.error('[tempVoice]', err)); // ménage des salons temporaires vides
     auditLog.start(client).catch((err) => console.error('[auditLog]', err)); // logs du serveur pour le dashboard
     if (client.isCustom) return; // le dashboard ne démarre qu'avec le bot principal
     console.log(`✅ Connecté en tant que ${client.user.tag}`);

@@ -132,15 +132,21 @@ function names(release) {
 
 const when = (r) => (r.timestamp ? `<t:${r.timestamp}:t>` : r.time ? r.time.replace(':', 'h') : 'Heure inconnue');
 
+// « S2 · Ép. 34 », ou « Ép. 10 » pour une saison 1
+function shortLabel(r) {
+  if (r.number == null) return r.label;
+  const ep = `Ép. ${r.number}`;
+  return r.season && r.season > 1 ? `S${r.season} · ${ep}` : ep;
+}
+
+// Une seule ligne par épisode : heure, anime (lien), épisode, plateforme
 function recapLine(r) {
-  const { anime, episodeTitle } = names(r);
+  const { anime } = names(r);
   const link = r.work?.url || r.url;
-  const name = link ? `[${escapeMd(cut(anime, 80))}](${link})` : `**${escapeMd(cut(anime, 80))}**`;
-  const bits = [`**${when(r)}** · ${name}`, r.label];
-  if (r.platform) bits.push(`*${escapeMd(r.platform)}*`);
-  let line = bits.join(' — ');
-  if (episodeTitle) line += `\n　↳ ${escapeMd(cut(episodeTitle, 90))}`;
-  return line;
+  const title = escapeMd(cut(anime, 45));
+  const name = link ? `**[${title}](${link})**` : `**${title}**`;
+  const platform = r.platform ? ` · *${escapeMd(r.platform)}*` : '';
+  return `\`${r.time || '--:--'}\` ${name}\n-# ${shortLabel(r)}${platform}`;
 }
 
 function buildRecap(config, data) {
@@ -151,14 +157,14 @@ function buildRecap(config, data) {
   let size = 0;
   for (const line of data.releases.map(recapLine)) {
     if (size + line.length + 2 > 3900 && current.length) {
-      embeds.push(current.join('\n\n'));
+      embeds.push(current.join('\n'));
       current = [];
       size = 0;
     }
     current.push(line);
     size += line.length + 2;
   }
-  if (current.length) embeds.push(current.join('\n\n'));
+  if (current.length) embeds.push(current.join('\n'));
 
   const out = embeds.slice(0, 10).map((description, i) => {
     const e = new EmbedBuilder().setColor(color).setDescription(description);
@@ -172,7 +178,7 @@ function buildRecap(config, data) {
   });
   const n = data.releases.length;
   out[out.length - 1]
-    .setFooter({ text: `${n} épisode${n > 1 ? 's' : ''} · Bureau des Otakus · heures affichées dans ton fuseau` });
+    .setFooter({ text: `${n} épisode${n > 1 ? 's' : ''} · heures de Paris · Bureau des Otakus` });
 
   const role = config.roleId ? `<@&${config.roleId}> ` : '';
   return {

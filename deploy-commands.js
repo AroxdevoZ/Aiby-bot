@@ -6,7 +6,8 @@ const { REST, Routes } = require('discord.js');
 const commands = [];
 const commandsPath = path.join(__dirname, 'commands');
 for (const file of fs.readdirSync(commandsPath).filter((f) => f.endsWith('.js'))) {
-  commands.push(require(path.join(commandsPath, file)).data.toJSON());
+  // Un fichier peut exporter une commande ou une liste de commandes (ex. commands/voice.js)
+  for (const command of [].concat(require(path.join(commandsPath, file)))) commands.push(command.data.toJSON());
 }
 
 const rest = new REST().setToken(process.env.DISCORD_TOKEN);

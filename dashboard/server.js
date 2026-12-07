@@ -23,6 +23,7 @@ const levels = require('../modules/levels');
 const economy = require('../modules/economy');
 const auditLog = require('../modules/auditLog');
 const shopDiscord = require('../modules/shopDiscord');
+const tempVoice = require('../modules/tempVoice');
 const { createRankCard } = require('../utils/rankCard');
 const authRouter = require('./auth');
 const { icon, LOG_TYPE_ICONS, ROLE_STYLE_ICONS } = require('./icons');
@@ -238,7 +239,7 @@ function startDashboard(client) {
 
   // Liste des serveurs que l'utilisateur peut gérer (et où le bot est présent)
   const inviteUrl = () =>
-    `https://discord.com/oauth2/authorize?client_id=${process.env.CLIENT_ID}&scope=bot%20applications.commands&permissions=268561600`;
+    `https://discord.com/oauth2/authorize?client_id=${process.env.CLIENT_ID}&scope=bot%20applications.commands&permissions=286387408`;
 
   app.get('/servers', requireLogin, (req, res) => {
     const guilds = (req.session.guilds || []).map((g) => {
@@ -275,6 +276,9 @@ function startDashboard(client) {
     const petsCfgView = require('../modules/pets/config').loadConfig(guild.id);
     const petsTotals = require('../modules/pets/pets').totals(guild.id);
     const petsSpecies = require('../modules/pets/catalog').listSpecies(guild.id).length;
+    const tvCfg = tempVoice.loadConfig(guild.id);
+    const tvHubs = tempVoice.countHubs(guild.id);
+    const tvOpen = tempVoice.listTemps(guild.id).length;
 
     const modules = [
       {
@@ -308,6 +312,14 @@ function startDashboard(client) {
         summary: `${panels.length} panneau(x), ${published} publié(s)`,
         state: published > 0 ? 'on' : 'off',
         stateLabel: published > 0 ? 'Actif' : 'Aucun panneau publié',
+      },
+      {
+        icon: 'volume',
+        name: 'Salons temporaires',
+        href: `/guild/${guild.id}/temp-voice`,
+        summary: `${tvHubs} hub(s) · ${tvOpen} salon(s) ouvert(s)`,
+        state: tvCfg.enabled && tvHubs > 0 ? 'on' : 'off',
+        stateLabel: !tvCfg.enabled ? 'Désactivé' : tvHubs > 0 ? 'Actif' : 'Aucun hub',
       },
       {
         icon: 'trending-up',
@@ -358,6 +370,13 @@ function startDashboard(client) {
           : 'Aucun salon configuré',
         state: ep.enabled && epChannel ? 'on' : 'off',
         stateLabel: ep.enabled && epChannel ? 'Activé' : 'Désactivé',
+      },
+      {
+        icon: 'search',
+        name: 'Recherche anime / manga',
+        summary: 'Recherche sur bureau-des-otakus.fr',
+        state: 'soon',
+        stateLabel: 'Bientôt',
       },
     ];
 
@@ -1414,7 +1433,6 @@ function startDashboard(client) {
       total: economy.countRich(guild.id),
       supply: economy.totalSupply(guild.id),
       shopAdmin: shopAdminUrl(guild.id),
-      voice: economy.voiceStatus(guild),
     });
   });
 
@@ -2019,6 +2037,9 @@ function startDashboard(client) {
       .sort((a, b) => a.rawPosition - b.rawPosition || a.type - b.type)
       .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || 'hash' })),
   });
+
+  // ---------- Salons temporaires ----------
+  require('./tempVoice')(app, { requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, SNOWFLAKE, guildView });
 
   // ---------- Bot personnalisé ----------
   const customUrl = (guildId) => `/guild/${guildId}/custom-bot`;

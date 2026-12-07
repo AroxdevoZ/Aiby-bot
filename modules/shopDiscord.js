@@ -6,27 +6,6 @@ const {
 const economy = require('./economy');
 
 const PER_PAGE = 10;
-const MAX_EGG_LINES = 10;
-
-// Œufs de Pets en vente (vide si le système de Pets est désactivé)
-function petEggs(guildId) {
-  const petsCfg = require('./pets/config');
-  if (!petsCfg.loadConfig(guildId).enabled) return [];
-  const catalog = require('./pets/catalog');
-  return catalog.listEggs(guildId).filter((e) => e.enabled && catalog.poolOf(e.id).some((p) => p.enabled));
-}
-
-function eggLines(guildId, cfg, eggs) {
-  const lines = eggs.slice(0, MAX_EGG_LINES).map(
-    (e) => `${e.emoji || '🥚'} **${e.name}** — ${economy.format(cfg, e.price)}\n-# éclot après ${Number(e.messages).toLocaleString('fr-FR')} messages`
-  );
-  if (eggs.length > MAX_EGG_LINES) lines.push(`*… et ${eggs.length - MAX_EGG_LINES} autre(s) œuf(s)*`);
-  return lines;
-}
-
-// Bouton qui ouvre la boutique d'œufs du système de Pets (message que seul le membre voit)
-const eggButton = () =>
-  new ButtonBuilder().setCustomId('pet:shop').setLabel('Œufs de Pets').setEmoji('🥚').setStyle(ButtonStyle.Secondary);
 const COLOR = 0x8b4fd0;
 const STATUS = { done: '✅ Livré', pending: '⏳ À livrer par le staff', refunded: '↩️ Remboursé' };
 
@@ -76,12 +55,8 @@ function listView(member, cfg, page = 0) {
     .setDescription(
       [cfg.shop.description, lines.join('\n\n') || '*La boutique est vide pour le moment. Reviens bientôt !*'].filter(Boolean).join('\n\n').slice(0, 4000)
     )
-    .addFields({ name: 'Ton solde', value: economy.format(cfg, balance) });
-  const eggs = petEggs(guildId);
-  if (eggs.length) {
-    embed.addFields({ name: '🥚 Œufs de Pets', value: `${eggLines(guildId, cfg, eggs).join('\n')}\n-# Bouton « Œufs de Pets » pour les acheter.`.slice(0, 1024) });
-  }
-  embed.setFooter({ text: pages > 1 ? `Page ${page + 1}/${pages} · Choisis un article dans le menu` : 'Choisis un article dans le menu' });
+    .addFields({ name: 'Ton solde', value: economy.format(cfg, balance) })
+    .setFooter({ text: pages > 1 ? `Page ${page + 1}/${pages} · Choisis un article dans le menu` : 'Choisis un article dans le menu' });
   const files = withLogo(guildId, embed);
 
   const components = [];
@@ -114,7 +89,6 @@ function listView(member, cfg, page = 0) {
     );
   }
   nav.addComponents(new ButtonBuilder().setCustomId(`shop:mine:${page}`).setLabel('Mes achats').setEmoji('🧾').setStyle(ButtonStyle.Secondary));
-  if (eggs.length) nav.addComponents(eggButton());
   // Système de Pets : les œufs s'achètent avec la même monnaie
   const petsCfg = require('./pets/config').loadConfig(guildId);
   if (petsCfg.enabled && require('./pets/catalog').listEggs(guildId).some((e) => e.enabled)) {
@@ -232,18 +206,12 @@ function panelPayload(guild, cfg) {
     return `${it.emoji || '🎁'} **${it.name}** — ${economy.format(cfg, it.price)}${out}`;
   });
   if (items.length > 15) lines.push(`*… et ${items.length - 15} autre(s) article(s)*`);
-  const eggs = petEggs(guild.id);
 
   const embed = new EmbedBuilder()
     .setColor(COLOR)
     .setTitle(`🛒 ${cfg.shop.title}`)
     .setDescription(
-      [
-        cfg.shop.description,
-        lines.join('\n') || (eggs.length ? null : '*Aucun article pour le moment.*'),
-        eggs.length ? `### 🥚 Œufs de Pets\n${eggLines(guild.id, cfg, eggs).join('\n')}` : null,
-        `-# Gagne des ${cfg.currency.name} en discutant sur le serveur.`,
-      ]
+      [cfg.shop.description, lines.join('\n') || '*Aucun article pour le moment.*', `-# Gagne des ${cfg.currency.name} en discutant sur le serveur.`]
         .filter(Boolean)
         .join('\n\n')
         .slice(0, 4000)
@@ -252,7 +220,6 @@ function panelPayload(guild, cfg) {
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('shop:open').setLabel('Ouvrir la boutique').setEmoji('🛒').setStyle(ButtonStyle.Primary)
   );
-  if (eggs.length) row.addComponents(eggButton());
   return { embeds: [embed], components: [row], files, attachments: [], allowedMentions: { parse: [] } };
 }
 

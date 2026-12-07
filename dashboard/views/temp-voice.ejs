@@ -1,0 +1,127 @@
+<%- include('partials/guild-head', { title: 'Salons temporaires', guild, active }) %>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('volume') %></span>
+    <h1>Salons temporaires</h1>
+    <p class="muted">Permets à tes membres de créer des salons vocaux temporaires en un clic : ils rejoignent un hub, Aiby leur crée un salon et le supprime dès qu'il est vide.</p>
+  </div>
+  <form method="post" action="<%= base %>/toggle" class="tv-switch" id="tv-toggle">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label class="toggle">
+      <span><%= cfg.enabled ? 'Actif' : 'Inactif' %></span>
+      <input type="checkbox" name="enabled" <%= cfg.enabled ? 'checked' : '' %>>
+      <span class="slider"></span>
+    </label>
+    <noscript><button class="btn ghost small" type="submit">Appliquer</button></noscript>
+  </form>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+<% if (missing.length) { %>
+  <div class="alert warning">
+    Il manque des permissions au bot sur ce serveur :
+    <% missing.forEach((p, i) => { %><strong><%= p.label %></strong> (<%= p.why %>)<%= i < missing.length - 1 ? ', ' : '.' %><% }) %>
+    Ajoute-les à son rôle dans les paramètres du serveur.
+  </div>
+<% } %>
+
+<div class="settings">
+  <% if (hubs.length < max) { %>
+    <a class="panel tv-new" href="<%= base %>/new">
+      <span><strong>Nouveau Hub</strong><span class="muted tiny">Un salon vocal à rejoindre pour obtenir son propre salon</span></span>
+      <%- icon('plus') %>
+    </a>
+  <% } %>
+
+  <section class="panel">
+    <header class="feeds-head">
+      <div>
+        <h2>Tes Hubs</h2>
+        <p>Clique sur un hub pour régler le nom, la limite et la catégorie des salons créés.</p>
+      </div>
+      <span class="tv-count"><strong><%= hubs.length %></strong> / <%= max %></span>
+    </header>
+
+    <% if (!hubs.length) { %>
+      <p class="muted">Aucun hub pour le moment. Crée le premier avec « Nouveau Hub ».</p>
+    <% } else { %>
+      <% if (hubs.length > 5) { %>
+        <input type="text" id="hub-search" class="tv-search" placeholder="Rechercher…" autocomplete="off">
+      <% } %>
+      <ul class="feeds" id="hub-list">
+        <% hubs.forEach(hb => { %>
+          <li class="feed-row" data-name="<%= hb.name.toLowerCase() %>">
+            <span class="f-icon"><%- icon('volume') %></span>
+            <a class="f-main" href="<%= base %>/<%= hb.id %>">
+              <strong><%= hb.name %></strong>
+              <span class="f-meta">
+                <%- icon('folder') %><%= hb.category || 'Sans catégorie' %>
+                <span class="sep-dot"></span><%= hb.template %>
+                <% if (hb.limit) { %><span class="sep-dot"></span><%= hb.limit %> places<% } %>
+              </span>
+              <% if (hb.missing) { %><span class="tiny warn-text"><%- icon('alert') %> Le salon du hub a été supprimé sur Discord : choisis-en un autre.</span><% } %>
+            </a>
+            <span class="badge <%= hb.missing ? 'err' : cfg.enabled ? 'on' : 'off' %>"><%= hb.missing ? 'Erreur' : cfg.enabled ? 'Actif' : 'En pause' %></span>
+            <div class="f-actions">
+              <a class="btn ghost" href="<%= base %>/<%= hb.id %>">Modifier</a>
+            </div>
+          </li>
+        <% }) %>
+      </ul>
+    <% } %>
+  </section>
+
+  <section class="panel">
+    <header>
+      <h2>Salons ouverts</h2>
+      <p>Les salons temporaires en cours. Ils disparaissent tout seuls quand le dernier membre s'en va.</p>
+    </header>
+    <% if (!open.length) { %>
+      <p class="muted">Aucun salon temporaire ouvert en ce moment.</p>
+    <% } else { %>
+      <ul class="feeds">
+        <% open.forEach(o => { %>
+          <li class="feed-row">
+            <span class="f-icon"><%- icon('mic') %></span>
+            <div class="f-main">
+              <strong><%= o.name %></strong>
+              <span class="f-meta">Propriétaire : <%= o.owner %><span class="sep-dot"></span>ouvert le <%= new Date(o.since * 1000).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' }) %></span>
+            </div>
+            <span class="badge on"><%= o.members %><%= o.limit ? ' / ' + o.limit : '' %> membre(s)</span>
+          </li>
+        <% }) %>
+      </ul>
+    <% } %>
+  </section>
+
+  <form method="post" action="<%= base %>/commands" class="panel" id="commandes">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <header>
+      <h2>Commandes</h2>
+      <p>Seul le propriétaire du salon (ou un membre avec « Gérer les salons ») peut les utiliser, depuis son salon temporaire.</p>
+    </header>
+    <ul class="tv-cmds">
+      <% commands.forEach(c => { %>
+        <li>
+          <div>
+            <strong>/voice-<%= c.key %></strong>
+            <span class="muted"><%= c.description %></span>
+          </div>
+          <label class="toggle" title="Activer /voice-<%= c.key %>">
+            <input type="checkbox" name="cmd_<%= c.key %>" <%= cfg.commands[c.key] ? 'checked' : '' %>>
+            <span class="slider"></span>
+          </label>
+        </li>
+      <% }) %>
+    </ul>
+    <div class="actions top-gap">
+      <button class="btn primary" type="submit">Enregistrer les commandes</button>
+    </div>
+  </form>
+</div>
+
+<script src="/static/temp-voice.js" defer></script>
+<%- include('partials/guild-foot') %>

@@ -25,6 +25,7 @@ Pour la longueur minimum et la détection des messages répétés, le bot doit l
 | `/pet equipe [pet] [place]` | Pet actif (place 1) et équipe |
 | `/pet evoluer pet` | Évolution (au choix du membre, quand le niveau est atteint) |
 | `/pet renommer pet nom` | Surnom |
+| `/pet relacher pet` | Relâcher un Pet (supprimé définitivement, avec confirmation) ; aussi via le bouton « Relâcher » de sa fiche |
 | `/pet stats [membre]` · `/pet classement` | Statistiques et classements (niveaux, collection, duels, Boss) |
 | `/pet duel @membre` | Duel avec le Pet actif (invitation à accepter) |
 | `/pet dresseurs` · `/pet boss` | Événements en cours |

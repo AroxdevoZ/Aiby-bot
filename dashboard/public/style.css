@@ -577,17 +577,39 @@ table.logs { width: 100%; border-collapse: collapse; font-size: .85rem; }
 .callout-body li strong, .callout-body em { color: var(--text); font-style: normal; }
 .small-picker { max-height: 180px; }
 
-/* Diagnostic vocal (page Coins) */
-.voice-live { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.voice-live li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; background: var(--bg); border-radius: 10px; }
-.voice-live img, .voice-live .ph.small { width: 32px; height: 32px; border-radius: 50%; flex: none; }
-.vl-main { display: flex; flex-direction: column; min-width: 0; }
-.ok-text { color: var(--ok); }
-.tiny-alert { font-size: .85rem; padding: 10px 12px; margin-bottom: 10px; }
+/* ---------- Épisodes VF ---------- */
+.ep-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
+.ep-list li { line-height: 1.45; }
+.ep-list strong { display: inline-block; min-width: 3.2em; font-variant-numeric: tabular-nums; }
+.ep-pv { margin-bottom: 6px; }
+.ep-pv small { display: block; color: var(--muted); font-size: 12px; }
 
-/* ---------- Épisodes VF : liste du jour ---------- */
-.ep-list { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.ep-list li { padding: 8px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); line-height: 1.45; }
-.ep-list li strong { display: inline-block; min-width: 48px; color: var(--accent2); font-variant-numeric: tabular-nums; }
-.ep-list a { color: var(--text); text-decoration: none; font-weight: 600; }
-.ep-list a:hover { color: var(--accent2); text-decoration: underline; }
+/* ---------- Salons temporaires ---------- */
+.tv-switch .toggle { gap: 10px; }
+.tv-new { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--text);
+  border-color: rgba(77, 107, 254, .45); transition: border-color .15s, background .15s; }
+.tv-new:hover { border-color: var(--accent); background: #121a2b; }
+.tv-new > span { display: flex; flex-direction: column; gap: 2px; }
+.tv-new strong { font-size: 1rem; }
+.tv-new .i { width: 20px; height: 20px; color: var(--muted); }
+.tv-count { color: var(--muted); font-size: 1rem; }
+.tv-count strong { color: var(--text); font-weight: 600; }
+.settings .tv-search { margin-bottom: 12px; }
+.tv-cmds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tv-cmds li { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 14px;
+  background: var(--input); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.tv-cmds li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tv-cmds strong { font-size: .88rem; }
+.tv-cmds .muted { font-size: .8rem; }
+.tv-preview { background: #2b2d31; border-radius: 8px; padding: 12px 8px; font-size: .86rem; color: #949ba4; }
+.tv-cat { display: flex; align-items: center; gap: 4px; font-size: .72rem; font-weight: 600; letter-spacing: .02em; padding: 0 4px 6px; }
+.tv-cat .i { width: 12px; height: 12px; }
+.tv-chan { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 4px; background: #404249; color: #f2f3f5; }
+.tv-chan #pv-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-limit { font-size: .7rem; background: #1e1f22; border-radius: 4px; padding: 1px 5px; color: #b5bac1; }
+.tv-user { display: flex; align-items: center; gap: 8px; padding: 6px 8px 0 30px; color: #dbdee1; }
+.tv-avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: grid;
+  place-items: center; font-size: .7rem; font-weight: 700; }
+#new-hub-fields[hidden], .feed-row[hidden] { display: none; }
+.tv-limit:empty { display: none; }
+#hub-form h3.sub { margin-bottom: 14px; }
