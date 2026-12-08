@@ -2,6 +2,7 @@ const { Events, MessageFlags } = require('discord.js');
 const { handleReactionRoleComponent } = require('../modules/reactionRoles');
 const { handleShopInteraction } = require('../modules/shopDiscord');
 const pets = require('../modules/pets/interactions');
+const staffRating = require('../modules/staffRating');
 
 module.exports = {
   name: Events.InteractionCreate,
@@ -30,6 +31,12 @@ module.exports = {
       // Système de Pets : boutons, menus et fenêtres « pet:… »
       if ((interaction.isMessageComponent() || interaction.isModalSubmit()) && interaction.customId.startsWith('pet:')) {
         await pets.handleComponent(interaction);
+        return;
+      }
+
+      // Notes du staff : étoiles et commentaire après un ticket « srate:… »
+      if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith('srate:')) {
+        await staffRating.handleComponent(interaction);
         return;
       }
 

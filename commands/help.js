@@ -19,6 +19,7 @@ const CATEGORIES = [
   { id: 'economy', label: '💰 Économie', commands: ['solde', 'boutique', 'coins'] },
   { id: 'pets', label: '🐾 Pets', commands: ['pet', 'admin'] },
   { id: 'voice', label: '🔊 Salons vocaux temporaires', prefix: 'voice-' },
+  { id: 'staff', label: '⭐ Staff', commands: ['staff'] },
   { id: 'config', label: '⚙️ Configuration du serveur', commands: ['bienvenue', 'aurevoir', 'panneau', 'episodes'] },
 ];
 const OTHER = { id: 'other', label: '📦 Autres' };
@@ -39,6 +40,7 @@ const DETAILS = {
   bienvenue: 'Réservé au staff. Règle le message envoyé quand un membre rejoint le serveur : salon, texte (variables `{user}` `{username}` `{server}` `{count}`), activation et test.',
   aurevoir: 'Réservé au staff. Règle le message envoyé quand un membre quitte le serveur : salon, texte (mêmes variables que /bienvenue), activation et test.',
   panneau: 'Réservé au staff. Crée des panneaux de rôles : les membres choisissent eux-mêmes leurs rôles avec un menu. Crée le panneau, ajoute les rôles, puis publie-le dans un salon.',
+  staff: 'Note un membre du staff de 1 à 5 étoiles avec `/staff noter` (dans les salons autorisés), ou affiche sa note moyenne avec `/staff note`. Tu peux ajouter un commentaire à ta note ; seul le staff du serveur voit qui a mis quelle note.',
   episodes: 'Réservé au staff. Annonce les épisodes VF du jour d’après le planning du Bureau des Otakus : récap quotidien, alerte à chaque sortie, rôle à mentionner.',
 };
 const VOICE_DETAIL =

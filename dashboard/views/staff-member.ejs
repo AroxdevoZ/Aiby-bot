@@ -1,0 +1,84 @@
+<%- include('partials/guild-head', { title: 'Notes du staff', guild, active }) %>
+<% const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n); %>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon sr-avatar">
+      <% if (staff.avatar) { %><img src="<%= staff.avatar %>" alt=""><% } else { %><%- icon('star') %><% } %>
+    </span>
+    <h1><%= staff.name %></h1>
+    <p class="muted">
+      <% if (!staff.stillStaff) { %>N'a plus de rôle staff · <% } %>
+      <%= rank ? `#${rank} du classement sur ${rankTotal}` : 'Pas encore classé' %>
+    </p>
+  </div>
+  <a class="btn ghost" href="<%= base %>"><%- icon('arrow-left') %> Retour au classement</a>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+
+<div class="stats">
+  <div class="stat"><span class="stat-label">Note moyenne</span><strong><%= s.avgText %><span class="stat-total"> / 5</span></strong><span class="sr-stars"><%= s.count ? s.stars : '' %></span></div>
+  <div class="stat"><span class="stat-label">Notes reçues</span><strong><%= s.count %></strong></div>
+  <div class="stat"><span class="stat-label">Membres différents</span><strong><%= s.raters %></strong></div>
+  <div class="stat sr-dist">
+    <span class="stat-label">Répartition</span>
+    <% [5, 4, 3, 2, 1].forEach(n => { const c = s.dist[n - 1]; const pct = s.count ? Math.round((c / s.count) * 100) : 0; %>
+      <div class="sr-dist-row"><span><%= n %>★</span><span class="sr-bar"><span data-pct="<%= pct %>"></span></span><span class="tiny muted"><%= c %></span></div>
+    <% }) %>
+  </div>
+</div>
+
+<section class="panel log-panel">
+  <% if (!rows.length) { %>
+    <p class="muted">Aucune note pour ce membre.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="logs">
+        <thead>
+          <tr><th>Date</th><th>Noté par</th><th>Note</th><th>Commentaire</th><th>Origine</th><th></th></tr>
+        </thead>
+        <tbody>
+          <% rows.forEach(r => { %>
+            <tr>
+              <td class="nowrap tiny"><%= r.date %></td>
+              <td class="nowrap tiny">
+                <span class="who-cell" title="<%= r.rater.id %>">
+                  <% if (r.rater.avatar) { %><img src="<%= r.rater.avatar %>" alt=""><% } else { %><span class="ph small"><%= r.rater.name.charAt(0) %></span><% } %>
+                  <span><%= r.rater.name %></span>
+                </span>
+              </td>
+              <td class="nowrap"><span class="sr-stars"><%= stars(r.stars) %></span></td>
+              <td class="tiny"><% if (r.comment) { %><%= r.comment %><% } else { %><span class="muted">—</span><% } %></td>
+              <td class="nowrap tiny">
+                <% if (r.source === 'ticket') { %>
+                  <span class="type-tag a-accent">Ticket<%= r.ticketId ? ` #${r.ticketId}` : '' %></span>
+                <% } else { %>
+                  <span class="type-tag">/staff noter<%= r.channel ? ` · #${r.channel}` : '' %></span>
+                <% } %>
+              </td>
+              <td>
+                <form method="post" action="<%= base %>/rating/<%= r.id %>/delete" class="row-actions"
+                      data-confirm="Supprimer la note de <%= r.rater.name %> ? Cette action est définitive.">
+                  <input type="hidden" name="_csrf" value="<%= csrf %>">
+                  <button class="icon-btn danger" type="submit" title="Supprimer cette note"><%- icon('trash') %></button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <% if (prevUrl) { %><a class="btn ghost" href="<%= prevUrl %>"><%- icon('chevron-left') %> Précédent</a><% } else { %><span></span><% } %>
+      <span class="tiny muted">Page <%= page %> / <%= pages %></span>
+      <% if (nextUrl) { %><a class="btn ghost" href="<%= nextUrl %>">Suivant <%- icon('chevron-right') %></a><% } else { %><span></span><% } %>
+    </div>
+  <% } %>
+</section>
+
+<script src="/static/staff.js" defer></script>
+<%- include('partials/guild-foot') %>

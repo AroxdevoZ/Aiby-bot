@@ -24,6 +24,7 @@ const economy = require('../modules/economy');
 const auditLog = require('../modules/auditLog');
 const shopDiscord = require('../modules/shopDiscord');
 const tempVoice = require('../modules/tempVoice');
+const staffRating = require('../modules/staffRating');
 const { createRankCard } = require('../utils/rankCard');
 const authRouter = require('./auth');
 const { icon, LOG_TYPE_ICONS, ROLE_STYLE_ICONS } = require('./icons');
@@ -279,6 +280,8 @@ function startDashboard(client) {
     const tvCfg = tempVoice.loadConfig(guild.id);
     const tvHubs = tempVoice.countHubs(guild.id);
     const tvOpen = tempVoice.listTemps(guild.id).length;
+    const srCfg = staffRating.loadConfig(guild.id);
+    const srTotals = staffRating.totals(guild.id);
 
     const modules = [
       {
@@ -320,6 +323,16 @@ function startDashboard(client) {
         summary: `${tvHubs} hub(s) · ${tvOpen} salon(s) ouvert(s)`,
         state: tvCfg.enabled && tvHubs > 0 ? 'on' : 'off',
         stateLabel: !tvCfg.enabled ? 'Désactivé' : tvHubs > 0 ? 'Actif' : 'Aucun hub',
+      },
+      {
+        icon: 'star',
+        name: 'Notes du staff',
+        href: `/guild/${guild.id}/staff`,
+        summary: srTotals.count
+          ? `${srTotals.count} note(s) · moyenne ${staffRating.avgText(srTotals.avg)} / 5`
+          : 'Aucune note pour le moment',
+        state: srCfg.enabled && srCfg.staffRoleIds.length ? 'on' : 'off',
+        stateLabel: !srCfg.enabled ? 'Désactivé' : srCfg.staffRoleIds.length ? 'Actif' : 'Aucun rôle staff',
       },
       {
         icon: 'trending-up',
@@ -2040,6 +2053,15 @@ function startDashboard(client) {
 
   // ---------- Salons temporaires ----------
   require('./tempVoice')(app, { requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, SNOWFLAKE, guildView });
+
+  // ---------- Notes du staff ----------
+  require('./staffRating')(app, {
+    requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, list, SNOWFLAKE, guildView, nameOf, avatarOf,
+    channelPicker: (guild) => [...guild.channels.cache.values()]
+      .filter((c) => XP_CHANNEL_TYPES.includes(c.type))
+      .sort((a, b) => a.rawPosition - b.rawPosition || a.type - b.type)
+      .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || 'hash' })),
+  });
 
   // ---------- Bot personnalisé ----------
   const customUrl = (guildId) => `/guild/${guildId}/custom-bot`;
