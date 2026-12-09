@@ -283,10 +283,27 @@ function recordTrainerFight(guildId, userId, t, { petIds, winner, rounds, dealtA
 }
 
 // Combat automatique contre un Dresseur
-function fightTrainer(guildId, userId, trainerId) {
+// ---------- Potions emportées dans un combat automatique ----------
+// itemIds : articles choisis par le membre (une potion de chacun). Chargé à la demande (boucle de require).
+function bagFor(guildId, userId, itemIds = []) {
+  if (!itemIds.length) return [];
+  const want = new Set(itemIds.map(String));
+  return require('./items').list(guildId, userId)
+    .filter((it) => want.has(String(it.id)) && it.qty > 0)
+    .map(({ id, name, emoji, effect }) => ({ id, name, emoji, effect }));
+}
+// Retire du sac les potions réellement bues pendant le combat
+function consumeUsed(guildId, userId, result) {
+  const items = require('./items');
+  for (const id of result.used?.a || []) items.take(guildId, userId, id);
+}
+
+function fightTrainer(guildId, userId, trainerId, itemIds = []) {
   const c = trainerCheck(guildId, userId, trainerId);
   if (!c.ok) return c;
-  const result = battle.fightTeams(c.team, c.foes, { battle: loadConfig(guildId).battle });
+  const bag = bagFor(guildId, userId, itemIds);
+  const result = battle.fightTeams(c.team, c.foes, { battle: loadConfig(guildId).battle, bags: { a: bag } });
+  consumeUsed(guildId, userId, result);
   const rec = recordTrainerFight(guildId, userId, c.trainer, {
     petIds: c.team.map((f) => f.petId), winner: result.winner, rounds: result.rounds, dealtA: result.dealt.a, log: result.log.map(battle.describe),
   });
@@ -377,7 +394,7 @@ function summonBoss(guildId, bossId, channelId, duration = null) {
   return { ok: true, event: getEvent(guildId, id) };
 }
 
-function attackBoss(guildId, userId, eventId) {
+function attackBoss(guildId, userId, eventId, itemIds = []) {
   const cfg = loadConfig(guildId);
   if (!cfg.enabled) return { ok: false, reason: 'Le système de Pets est désactivé.' };
   const ev = getEvent(guildId, eventId);
@@ -388,7 +405,7 @@ function attackBoss(guildId, userId, eventId) {
   if (!team.length) return { ok: false, reason: 'Tu n’as pas de Pet actif. Choisis-en un avec `/pet equipe`.' };
 
   const boss = { name: ev.name, atk: ev.atk, def: ev.def, hp: ev.hp, maxHp: ev.hp_max, type: ev.type };
-  const result = battle.fightTeams(team, [boss], { battle: cfg.battle, maxRounds: ev.rounds });
+  const result = battle.fightTeams(team, [boss], { battle: cfg.battle, maxRounds: ev.rounds, bags: { a: bagFor(guildId, userId, itemIds) } });
 
   // Les dégâts sont appliqués de façon atomique : deux attaques simultanées ne se marchent pas dessus
   const out = db.transaction(() => {
@@ -402,6 +419,7 @@ function attackBoss(guildId, userId, eventId) {
     return row.hp;
   })();
   if (out === null) return { ok: false, reason: 'Ce Boss n’est plus là.' };
+  consumeUsed(guildId, userId, result); // le Boss était encore là : les potions bues sont retirées du sac
 
   let reward = null;
   if (ev.rewards.attemptExp > 0) {

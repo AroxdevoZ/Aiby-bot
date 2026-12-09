@@ -23,6 +23,7 @@ module.exports = {
     console.log(`✅ Connecté en tant que ${client.user.tag}`);
     startDashboard(client);
     pets.startScheduler(client); // fin automatique des Dresseurs et des Boss
+    require('../modules/shopDiscord').seedAll(client).catch((err) => console.error('[shop] potions :', err)); // potions de Pets dans la boutique
     rss.start(client);
     episodes.start(client); // annonces des épisodes VF du jour (API du site)
     customBots.startAll(client).catch((err) => console.error('[customBots]', err));

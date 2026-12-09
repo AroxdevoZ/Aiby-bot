@@ -283,7 +283,8 @@ function shopView(guild, userId) {
   return { embeds: [embed], components, files: [], attachments: [] };
 }
 
-function eggView(guild, userId, eggId) {
+// back : bouton Retour (par défaut : boutique d'œufs ; depuis /boutique : la catégorie Œufs)
+function eggView(guild, userId, eggId, { back = 'pet:shop' } = {}) {
   const egg = catalog.getEgg(guild.id, eggId);
   if (!egg || !egg.enabled) return notice('❌ Cet œuf n’est plus en vente.');
   const economy = require('../economy');
@@ -305,7 +306,7 @@ function eggView(guild, userId, eggId) {
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`pet:buy:${egg.id}`).setLabel(missing > 0 ? `Il manque ${money(guild.id, missing, false)}` : `Acheter pour ${money(guild.id, egg.price, false)}`)
       .setStyle(ButtonStyle.Success).setDisabled(missing > 0 || !pool.length),
-    new ButtonBuilder().setCustomId('pet:shop').setLabel('Retour').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(back).setLabel('Retour').setStyle(ButtonStyle.Secondary),
   );
   return { embeds: [embed], components: [row], files: img.files, attachments: [] };
 }
@@ -379,6 +380,7 @@ function battleFrame(result, upto) {
   const hp = { a: [...result.start.a], b: [...result.start.b] };
   const cur = { a: 0, b: 0 };
   for (const e of result.log.slice(0, upto)) {
+    if (e.item) { hp[e.side][e.ai] = e.hp; continue; } // potion : ses propres PV changent
     const foe = e.side === 'a' ? 'b' : 'a';
     hp[foe][e.ti] = e.hp;
     if (e.ko) cur[foe] = e.ti + 1;

@@ -58,17 +58,29 @@ function damage(att, def, opts, rng = Math.random) {
   return { dmg: Math.max(1, Math.round(dmg)), crit, eff };
 }
 
+// Seuil de PV sous lequel une potion de soin emportée est bue automatiquement
+const AUTO_HEAL_AT = 0.4;
+
+function itemLine(item, f, r) {
+  const what = r.kind === 'heal' ? `récupère **${r.value} PV**`
+    : r.kind === 'atk' ? `gagne **+${r.value} % d’ATK** pendant ${r.turns} tour(s)`
+      : `gagne **+${r.value} % de DEF** pendant ${r.turns} tour(s)`;
+  return `${item.emoji || '🎒'} **${item.name}** : ${f.name} ${what}`;
+}
+
 /**
  * Combat entre deux équipes. Les Pets K.O. sont remplacés par le suivant ; les PV restants sont conservés.
- * opts : { battle: cfg.battle, maxRounds?, rng? }
- * Renvoie { winner: 'a'|'b'|'draw', rounds, dealt: { a, b }, log, teams: { a, b } }
+ * opts : { battle: cfg.battle, maxRounds?, rng?, bags?: { a?: [objet], b?: [objet] } }
+ *   objet : { id, name, emoji, effect } — une entrée = une potion emportée.
+ *   Attaque / défense : bues avant le premier coup (sur le premier Pet). Soin : bu tout seul quand
+ *   le Pet en jeu passe sous 40 % de ses PV (cela prend son tour).
+ * Renvoie { winner: 'a'|'b'|'draw', rounds, dealt: { a, b }, log, teams: { a, b }, used: { a: [id], b: [id] } }
  */
 function fightTeams(teamA, teamB, opts) {
   const rng = opts.rng || Math.random;
   const o = { battle: opts.battle, chart: parseTypeChart(opts.battle.typeChart) };
   const maxRounds = opts.maxRounds || opts.battle.maxRounds;
   const teams = { a: teamA.map(fighter), b: teamB.map(fighter) };
-  const start = { a: teams.a.map((f) => f.hp), b: teams.b.map((f) => f.hp) };
   const idx = { a: 0, b: 0 };
   const dealt = { a: 0, b: 0 };
   const log = [];
@@ -77,6 +89,23 @@ function fightTeams(teamA, teamB, opts) {
   const order = rng() < 0.5 ? ['a', 'b'] : ['b', 'a'];
   let rounds = 0;
 
+  // Potions emportées
+  const bags = { a: [...(opts.bags?.a || [])], b: [...(opts.bags?.b || [])] };
+  const used = { a: [], b: [] };
+  for (const side of ['a', 'b']) {
+    const f = teams[side][0];
+    if (!f) continue;
+    for (const item of bags[side].filter((it) => it.effect?.kind === 'atk' || it.effect?.kind === 'def')) {
+      const r = applyEffect(f, item.effect);
+      used[side].push(item.id);
+      log.push({ round: 1, side, item: true, ai: 0, hp: f.hp, text: itemLine(item, f, r) });
+    }
+    // Bue avant le combat : l'effet dure exactement N attaques
+    f.mods = (f.mods || []).map((m) => ({ ...m, fresh: false }));
+    bags[side] = bags[side].filter((it) => it.effect?.kind === 'heal');
+  }
+  const start = { a: teams.a.map((f) => f.hp), b: teams.b.map((f) => f.hp) };
+
   while (alive('a') && alive('b') && rounds < maxRounds) {
     rounds += 1;
     for (const side of order) {
@@ -84,12 +113,22 @@ function fightTeams(teamA, teamB, opts) {
       if (!alive(side) || !alive(foe)) break;
       const att = teams[side][idx[side]];
       const target = teams[foe][idx[foe]];
+      // PV bas et potion de soin dans le sac : le Pet la boit au lieu d'attaquer
+      if (bags[side].length && att.hp < att.maxHp && att.hp <= att.maxHp * AUTO_HEAL_AT) {
+        const item = bags[side].shift();
+        const r = applyEffect(att, item.effect);
+        used[side].push(item.id);
+        log.push({ round: rounds, side, item: true, ai: idx[side], hp: att.hp, text: itemLine(item, att, r) });
+        tickMods(att);
+        continue;
+      }
       const hit = damage(att, target, o, rng);
       const real = Math.min(hit.dmg, target.hp);
       target.hp -= real;
       dealt[side] += real;
       const ko = target.hp <= 0;
       log.push({ round: rounds, side, ai: idx[side], ti: idx[foe], attacker: att.name, target: target.name, dmg: hit.dmg, crit: hit.crit, eff: hit.eff, ko, hp: target.hp, maxHp: target.maxHp });
+      tickMods(att);
       if (ko) idx[foe] += 1;
     }
   }
@@ -97,11 +136,12 @@ function fightTeams(teamA, teamB, opts) {
   let winner = 'draw';
   if (!alive('b') && alive('a')) winner = 'a';
   else if (!alive('a') && alive('b')) winner = 'b';
-  return { winner, rounds, dealt, log, teams, start, timeout: winner === 'draw' && rounds >= maxRounds };
+  return { winner, rounds, dealt, log, teams, start, used, timeout: winner === 'draw' && rounds >= maxRounds };
 }
 
 // Ligne de journal lisible pour Discord
 function describe(e) {
+  if (e.item) return e.text;
   const tags = [e.crit ? '💥 critique' : null, e.eff > 1 ? '✨ super efficace' : e.eff < 1 ? '🛡️ peu efficace' : null].filter(Boolean);
   return `**${e.attacker}** inflige **${e.dmg}** à ${e.target}${tags.length ? ` (${tags.join(', ')})` : ''}${e.ko ? ' — **K.O. !**' : ''}`;
 }

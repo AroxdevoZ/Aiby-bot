@@ -60,10 +60,23 @@ router.get('/callback', async (req, res) => {
     if (!/^\d{17,20}$/.test(me.id)) throw new Error('Identifiant invalide');
 
     // Serveurs que l'utilisateur peut gérer (propriétaire, Administrateur ou Gérer le serveur)
-    const gRes = await fetch(`${DISCORD}/users/@me/guilds`, {
-      headers: { Authorization: `Bearer ${access_token}` },
-    });
-    const rawGuilds = gRes.ok ? await gRes.json() : [];
+    // Discord limite cette requête : en cas de « trop de requêtes » (429), on attend et on réessaie une fois.
+    // Avant, une réponse en erreur donnait une liste vide en silence → « Tu n'as pas la permission » partout.
+    const fetchGuilds = () => fetch(`${DISCORD}/users/@me/guilds`, { headers: { Authorization: `Bearer ${access_token}` } });
+    let gRes = await fetchGuilds();
+    if (gRes.status === 429) {
+      const body = await gRes.json().catch(() => ({}));
+      const wait = Math.min(5, Math.max(0.5, Number(body.retry_after) || Number(gRes.headers.get('retry-after')) || 1));
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      gRes = await fetchGuilds();
+    }
+    if (!gRes.ok) {
+      console.error(`[dashboard auth] liste des serveurs refusée par Discord (${gRes.status})`);
+      return res.status(503).render('error', {
+        message: 'Discord n’a pas donné la liste de tes serveurs (trop de requêtes). Attends quelques secondes puis reconnecte-toi.',
+      });
+    }
+    const rawGuilds = await gRes.json();
     const guilds = rawGuilds
       .filter((g) => /^\d{17,20}$/.test(g.id))
       .filter((g) => g.owner || (BigInt(g.permissions) & 0x28n) !== 0n) // 0x8 admin, 0x20 gérer le serveur

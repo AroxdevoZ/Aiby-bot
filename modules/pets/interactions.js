@@ -11,6 +11,7 @@ const arena = require('./arena');
 const images = require('./images');
 const ui = require('./ui');
 const duel = require('./duel');
+const items = require('./items');
 const { renderScene } = require('./scene');
 
 const EPH = MessageFlags.Ephemeral;
@@ -91,6 +92,22 @@ function petOption(i, userId, name = 'pet') {
   }) || null;
 }
 
+// ---------- Sac (potions) ----------
+function bagView(guild, userId) {
+  const bag = items.list(guild.id, userId);
+  const embed = new EmbedBuilder()
+    .setColor(ui.COLOR)
+    .setTitle('🎒 Ton sac')
+    .setDescription(bag.length
+      ? bag.map((it) => `${it.emoji || '🧪'} **${it.name}** ×${it.qty}\n-# ${items.effectText(it.effect)}`).join('\n\n').slice(0, 4000)
+      : '*Ton sac est vide.* Les potions s’achètent dans la boutique du serveur.')
+    .setFooter({ text: 'Duel et Dresseur au tour par tour : bouton « Objet » · Boss et Dresseur automatique : choix avant le combat' });
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('shop:open').setLabel('Ouvrir la boutique').setEmoji('🛒').setStyle(ButtonStyle.Primary),
+  );
+  return { embeds: [embed], components: [row] };
+}
+
 // ---------- /pet ----------
 async function runPetCommand(i) {
   const sub = i.options.getSubcommand();
@@ -101,6 +118,7 @@ async function runPetCommand(i) {
   switch (sub) {
     case 'boutique': return i.reply({ ...ui.shopView(guild, i.user.id), flags: EPH });
     case 'incubateur': return i.reply({ ...ui.incubatorView(guild, i.user.id), flags: EPH });
+    case 'sac': return i.reply({ ...bagView(guild, i.user.id), flags: EPH });
     case 'collection': {
       const user = i.options.getUser('membre') || i.user;
       if (user.bot) return i.reply(disabled('🤖 Les bots n’ont pas de Pets.'));
@@ -410,6 +428,36 @@ function effectText(e = {}) {
   return '';
 }
 
+// ---------- Potions avant un combat automatique (Boss, Dresseur automatique) ----------
+// Le membre choisit les potions qu'il emporte : attaque / défense bues au début, soin bu tout seul quand ses PV sont bas.
+// go = identifiant de base des composants : `${go}p` (menu) et `${go}0` (sans potion), suivis de « :<id> »
+function potionPicker(i, title, menuId, skipId) {
+  const bag = items.list(i.guildId, i.user.id).slice(0, 25);
+  if (!bag.length) return null;
+  const menu = new StringSelectMenuBuilder().setCustomId(menuId).setPlaceholder('Choisis les potions à emporter…')
+    .setMinValues(1).setMaxValues(bag.length)
+    .addOptions(bag.map((it) => {
+      const o = { label: ui.cut(`${it.name} ×${it.qty}`, 100), value: String(it.id), description: ui.cut(items.effectText(it.effect), 100) };
+      const em = ui.componentEmoji(it.emoji);
+      if (em) o.emoji = em;
+      return o;
+    }));
+  const skip = new ButtonBuilder().setCustomId(skipId).setLabel('Y aller sans potion').setEmoji('⚔️').setStyle(ButtonStyle.Secondary);
+  return i.reply({
+    content: `🎒 **${title}** : emporter des potions ? (une de chaque potion choisie)
+`
+      + '-# Attaque et défense sont bues au début du combat. Le soin est bu tout seul quand ton Pet passe sous 40 % de ses PV. Une potion de soin qui n’a pas servi reste dans ton sac.',
+    components: [new ActionRowBuilder().addComponents(menu), new ActionRowBuilder().addComponents(skip)],
+    flags: EPH,
+  });
+}
+
+// Réponse adaptée : depuis le menu des potions on modifie ce message, sinon on répond
+const responder = (i, fromPicker) => ({
+  send: (p) => (fromPicker ? i.update({ content: '', components: [], ...p }) : i.reply({ ...p, flags: EPH })),
+  fail: (text) => (fromPicker ? i.update({ content: text, components: [], embeds: [] }) : i.reply(disabled(text))),
+});
+
 // ---------- Dresseurs ----------
 // Combat au tour par tour contre un Dresseur (message visible par le joueur seul)
 async function startTrainerTurn(i, trainerId) {
@@ -435,14 +483,23 @@ async function openTrainerTurn(i, trainerId) {
   return undefined;
 }
 
-async function onTrainerFight(i, trainerId) {
+async function onTrainerFight(i, trainerId, { itemIds = null } = {}) {
   if (arena.getTrainer(i.guildId, trainerId)?.mode === 'turn') return startTrainerTurn(i, trainerId);
-  if (busy.has(i.user.id)) return i.reply(disabled('⏳ Tu es déjà en plein combat.'));
+  const fromPicker = itemIds !== null;
+  const r = responder(i, fromPicker);
+  if (busy.has(i.user.id)) return r.fail('⏳ Tu es déjà en plein combat.');
+  if (!fromPicker) {
+    // Avant de proposer les potions, on vérifie que le combat est possible
+    const c = arena.trainerCheck(i.guildId, i.user.id, trainerId);
+    if (!c.ok) return i.reply(disabled(`❌ ${c.reason}`));
+    const picker = potionPicker(i, `Combat contre ${c.trainer.name}`, `pet:trp:${trainerId}`, `pet:tr0:${trainerId}`);
+    if (picker) return picker;
+  }
   busy.add(i.user.id);
   try {
     await i.guild.members.fetch(i.user.id).catch(() => null);
-    const f = arena.fightTrainer(i.guildId, i.user.id, trainerId);
-    if (!f.ok) return i.reply(disabled(`❌ ${f.reason}`));
+    const f = arena.fightTrainer(i.guildId, i.user.id, trainerId, itemIds || []);
+    if (!f.ok) return r.fail(`❌ ${f.reason}`);
     const t = f.trainer;
     const lines = [
       f.won ? `🏆 **Victoire !** Tu as battu **${t.name}** !` : f.result.winner === 'draw' ? `🤝 **Match nul** contre ${t.name}.` : `💀 **Défaite…** ${t.name} est trop fort cette fois.`,
@@ -454,7 +511,7 @@ async function onTrainerFight(i, trainerId) {
       title: `🧢 Combat contre ${t.name}`, labelA: i.member?.displayName || 'Toi', labelB: `Dresseur ${t.name}`,
       thumb: img.url, final: { text: lines.join('\n'), color: f.won ? ui.GOOD : ui.BAD },
     };
-    await ui.playBattle((p) => i.reply({ ...p, flags: EPH }), (p) => i.editReply(p), f.result, opts, { files: img.files });
+    await ui.playBattle(r.send, (p) => i.editReply(p), f.result, opts, { files: img.files });
     if (f.won) await i.followUp({ content: `🏅 <@${i.user.id}> a vaincu le Dresseur **${t.name}** !`, allowedMentions: { parse: [] } }).catch(() => {});
     scheduleRefresh(i.guild, 'trainer', t.id);
   } finally {
@@ -464,13 +521,22 @@ async function onTrainerFight(i, trainerId) {
 }
 
 // ---------- Boss ----------
-async function onBossAttack(i, eventId) {
-  if (busy.has(i.user.id)) return i.reply(disabled('⏳ Tu es déjà en plein combat.'));
+async function onBossAttack(i, eventId, { itemIds = null } = {}) {
+  const fromPicker = itemIds !== null;
+  const r = responder(i, fromPicker);
+  if (busy.has(i.user.id)) return r.fail('⏳ Tu es déjà en plein combat.');
+  if (!fromPicker) {
+    const ev = arena.getEvent(i.guildId, eventId);
+    const picker = ev && ev.status === 'active'
+      ? potionPicker(i, `Assaut contre ${ev.name}`, `pet:boss:atkp:${eventId}`, `pet:boss:atk0:${eventId}`)
+      : null;
+    if (picker) return picker;
+  }
   busy.add(i.user.id);
   try {
     await i.guild.members.fetch(i.user.id).catch(() => null);
-    const a = arena.attackBoss(i.guildId, i.user.id, eventId);
-    if (!a.ok) return i.reply(disabled(`❌ ${a.reason}`));
+    const a = arena.attackBoss(i.guildId, i.user.id, eventId, itemIds || []);
+    if (!a.ok) return r.fail(`❌ ${a.reason}`);
     const ev = a.event;
     const lines = [
       `💥 Tu as infligé **${ui.fr(a.damage)}** dégâts à **${ev.name}** !`,
@@ -483,7 +549,7 @@ async function onBossAttack(i, eventId) {
       title: `👹 Assaut contre ${ev.name}`, labelA: i.member?.displayName || 'Toi', labelB: ev.name,
       thumb: img.url, final: { text: lines.join('\n'), color: a.defeated ? ui.GOOD : ui.GOLD },
     };
-    await ui.playBattle((p) => i.reply({ ...p, flags: EPH }), (p) => i.editReply(p), a.result, opts, { files: img.files });
+    await ui.playBattle(r.send, (p) => i.editReply(p), a.result, opts, { files: img.files });
     if (a.defeated) {
       const fin = arena.finishBoss(i.guildId, ev.id, 'won', i.user.id);
       if (fin) await publishBossEnd(i.guild, fin);
@@ -596,7 +662,7 @@ async function handleComponent(i) {
 
   switch (action) {
     case 'shop': return show(i, ui.shopView(guild, i.user.id));
-    case 'egg': return show(i, ui.eggView(guild, i.user.id, i.values?.[0]));
+    case 'egg': return show(i, ui.eggView(guild, i.user.id, i.values?.[0], args[0] === 'shop' ? { back: 'shop:cat:egg:0' } : {}));
     case 'buy': {
       let r;
       try { r = incubator.buyEgg(i.guildId, i.user.id, args[0]); } catch (err) { r = { ok: false, reason: 'Achat impossible pour le moment.' }; console.error('[pets] achat :', err.message); }
@@ -678,6 +744,8 @@ async function handleComponent(i) {
     case 'duel': return onDuelButton(i, args);
     case 'td': return onTurnDuel(i, args);
     case 'tr': return onTrainerFight(i, args[0]);
+    case 'trp': return onTrainerFight(i, args[0], { itemIds: i.values || [] });
+    case 'tr0': return onTrainerFight(i, args[0], { itemIds: [] });
     case 'trv': {
       const t = arena.getTrainer(i.guildId, args[0]);
       if (!t) return i.reply(disabled('❌ Ce Dresseur n’existe plus.'));
@@ -685,6 +753,8 @@ async function handleComponent(i) {
     }
     case 'boss': {
       if (args[0] === 'atk') return onBossAttack(i, args[1]);
+      if (args[0] === 'atkp') return onBossAttack(i, args[1], { itemIds: i.values || [] });
+      if (args[0] === 'atk0') return onBossAttack(i, args[1], { itemIds: [] });
       const ev = arena.getEvent(i.guildId, args[1]);
       if (!ev) return i.reply(disabled('❌ Cet événement n’existe plus.'));
       return i.reply({ ...ui.bossBoard(guild, ev), flags: EPH });

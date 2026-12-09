@@ -20,6 +20,7 @@ Pour la longueur minimum et la détection des messages répétés, le bot doit l
 |---|---|
 | `/pet boutique` | Boutique d’œufs |
 | `/pet incubateur` | Progression des œufs, mise en incubation des œufs en réserve |
+| `/pet sac` | Potions de combat possédées |
 | `/pet collection [membre]` | Collection, avec fiche de chaque Pet |
 | `/pet voir [pet] [membre]` | Fiche détaillée (image, niveau, EXP, ATK/DEF/PV, évolution) |
 | `/pet equipe [pet] [place]` | Pet actif (place 1) et équipe |
@@ -46,7 +47,11 @@ Tout ce qui est faisable en commande l’est aussi dans le dashboard, en plus co
 - **EXP** pour passer du niveau N au suivant = base + palier × (N − 1).
 - **Dégâts** = ATK × 1,5 − DEF adverse × 0,5, ± variation, × critique, × avantage de type ; minimum 1. Au-delà du nombre de tours max : match nul.
 - **Duels au tour par tour** (par défaut) : à son tour, chaque joueur choisit **Attaquer**, **Objet** ou **Abandonner**. Sans action dans le temps imparti (60 s), le Pet attaque tout seul ; 3 tours manqués d’affilée = abandon. Celui qui abandonne ne gagne rien, et un abandon avant le 2e tour ne rapporte rien à personne. Le mode « automatique » reste disponible dans les réglages.
-- **Objets en combat** : prévus mais pas encore en vente. Le moteur gère déjà soin (PV fixes ou %), bonus d’ATK et de DEF (en % pendant N tours) ; il suffira de brancher un inventaire avec `duel.setItemProvider()` (`modules/pets/duel.js`).
+- **Potions** : articles de la boutique du serveur (`/boutique` et panneau public) de type « Potion de Pet ». Les 3 potions de base (soin 35 % des PV max, attaque +30 % pendant 3 tours, défense +30 % pendant 3 tours) sont ajoutées toutes seules la première fois que les Pets sont activés ; prix, effet et durée se modifient dans Dashboard → Boutique, et on peut en créer d’autres. À l’achat, la potion va dans le sac du membre (`/pet sac`).
+  - **Duel et Dresseur au tour par tour** : bouton 🎒 « Objet » (boire une potion prend le tour).
+  - **Boss et Dresseur automatique** : avant le combat, le membre choisit les potions emportées (une de chaque). Attaque et défense sont bues au début, le soin automatiquement sous 40 % de PV ; seules les potions bues sont retirées du sac.
+  - Duels en mode « automatique » : pas de potions (le mode tour par tour est celui par défaut).
+  - Un achat de potion remboursé retire la potion du sac si elle n’a pas été bue.
 - **Salon des duels** : dans les réglages (ou `/admin pets config salon_duels`), choisis le ou les salons où `/pet duel` est autorisé ; aucun = partout.
 - **Limites des duels** : délai entre duels, nombre de duels récompensés par paire d’adversaires et par jour (au-delà : combat amical, sans récompense).
 - **Dresseurs** : l’équipe du membre affronte celle du Dresseur, dans l’ordre. Tentatives limitées ; un membre qui a gagné ne peut plus l’affronter.
@@ -59,4 +64,6 @@ Tout ce qui est faisable en commande l’est aussi dans le dashboard, en plus co
 - `duel.js` duels au tour par tour · `ui.js` embeds/boutons · `interactions.js` `/pet`, boutons, minuteur · `admin.js` `/admin`
 - `dashboard/pets.js` + vues `dashboard/views/pets*.ejs`
 
-Tables : `pet_species`, `pet_forms`, `pet_eggs`, `pet_egg_pool`, `user_pets`, `user_eggs`, `pet_incubation_state`, `pet_battles`, `pet_trainers`, `pet_bosses`, `boss_events`, `boss_contributions`, `pet_rewards`. Images dans `data/pets/<serveur>/`.
+Potions : `modules/pets/items.js` (sac, effets, création des potions de base).
+
+Tables : `pet_inventory`, `pet_items_seeded`, `pet_species`, `pet_forms`, `pet_eggs`, `pet_egg_pool`, `user_pets`, `user_eggs`, `pet_incubation_state`, `pet_battles`, `pet_trainers`, `pet_bosses`, `boss_events`, `boss_contributions`, `pet_rewards`. Images dans `data/pets/<serveur>/`.

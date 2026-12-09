@@ -17,6 +17,27 @@
     <span class="lbl">Description</span>
     <textarea name="description" rows="2" maxlength="300" placeholder="Ce que le membre reçoit."><%= it.description %></textarea>
   </label>
+  <% const pot = (() => { try { return it.pet_item ? JSON.parse(it.pet_item) : null; } catch { return null; } })(); %>
+  <div class="item-grid">
+    <label class="field">
+      <span class="lbl">Potion de Pet</span>
+      <select name="petKind">
+        <option value="" <%= !pot ? 'selected' : '' %>>— Non, article classique —</option>
+        <option value="heal" <%= pot?.kind === 'heal' ? 'selected' : '' %>>🧪 Potion de soin (rend des PV)</option>
+        <option value="atk" <%= pot?.kind === 'atk' ? 'selected' : '' %>>🗡️ Potion d’attaque (+ATK)</option>
+        <option value="def" <%= pot?.kind === 'def' ? 'selected' : '' %>>🛡️ Potion de défense (+DEF)</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="lbl">Effet (%)</span>
+      <input type="number" name="petPercent" min="1" max="300" value="<%= pot?.percent ?? 30 %>">
+    </label>
+    <label class="field">
+      <span class="lbl">Durée (tours, ATK/DEF)</span>
+      <input type="number" name="petTurns" min="1" max="20" value="<%= pot?.turns ?? 3 %>">
+    </label>
+  </div>
+  <p class="hint">Une potion arrive directement dans le sac du membre (<code>/pet sac</code>) et s’utilise en duel, contre un Dresseur ou un Boss. Soin : % des PV max rendus · Attaque / Défense : bonus en % pendant le nombre de tours indiqué. Une potion ne donne pas de rôle.</p>
   <div class="item-grid">
     <label class="field">
       <span class="lbl">Rôle donné</span>

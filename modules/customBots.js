@@ -79,7 +79,7 @@ async function start(guildId) {
   const cfg = getModuleConfig(guildId, MODULE, DEFAULTS);
   if (!cfg.enabled || !cfg.tokenEnc) return;
   // Anti-spam des œufs de Pets : texte des messages lu seulement si l'intent est coché sur le portail
-  const withContent = await require('./messageContent').hasMessageContentIntent(decrypt(cfg.tokenEnc));
+  const withContent = await require('./messageContent').hasMessageContentIntent(decrypt(cfg.tokenEnc), `bot perso du serveur ${guildId}`);
 
   const client = new Client({
     intents: [
@@ -110,14 +110,33 @@ async function start(guildId) {
   clients.set(guildId, client);
   for (const g of client.guilds.cache.values()) await onGuild(client, g);
   applyPresence(client, cfg);
-  console.log(`🤖 Bot perso en ligne pour ${guildId} : ${client.user.tag}`);
+  const guild = client.guilds.cache.get(guildId);
+  if (guild) console.log(`🤖 Bot perso en ligne pour ${guild.name} (${guildId}) : ${client.user.tag}`);
+  else {
+    // Retiré du serveur (ou serveur supprimé) : on l'arrête et on le met en pause (le jeton est gardé)
+    await stop(guildId);
+    const cur = getModuleConfig(guildId, MODULE, DEFAULTS);
+    setModuleConfig(guildId, MODULE, { ...cur, enabled: false });
+    console.warn(`🛑 Bot perso ${client.user.tag} arrêté : il n'est plus sur son serveur ${guildId}. Pour le remettre : réinvite-le puis réactive-le dans le dashboard (Bot personnalisé).`);
+  }
+}
+
+// Désactive un bot perso qui ne peut plus fonctionner (le jeton chiffré est oublié, le reste est gardé)
+function disable(guildId, why) {
+  const cfg = getModuleConfig(guildId, MODULE, DEFAULTS);
+  setModuleConfig(guildId, MODULE, { ...cfg, enabled: false, tokenEnc: null });
+  console.warn(`🛑 Bot perso du serveur ${guildId} désactivé : ${why}. Colle un nouveau jeton dans le dashboard (Bot personnalisé) pour le réactiver.`);
 }
 
 async function startAll(main) {
   mainClient = main;
   const rows = db.prepare('SELECT guild_id FROM module_settings WHERE module = ?').all(MODULE);
   for (const { guild_id } of rows) {
-    await start(guild_id).catch((err) => console.error(`[customBot ${guild_id}] démarrage :`, err.message));
+    await start(guild_id).catch((err) => {
+      // Jeton refusé par Discord : application supprimée ou jeton régénéré. Inutile de réessayer à chaque démarrage.
+      if (err.code === 'TokenInvalid' || err.status === 401) disable(guild_id, 'jeton refusé par Discord (bot supprimé ou jeton régénéré)');
+      else console.error(`[customBot ${guild_id}] démarrage :`, err.message);
+    });
   }
 }
 

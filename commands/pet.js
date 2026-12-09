@@ -11,6 +11,7 @@ module.exports = {
     .setContexts(InteractionContextType.Guild)
     .addSubcommand((s) => s.setName('boutique').setDescription('Acheter des œufs'))
     .addSubcommand((s) => s.setName('incubateur').setDescription('Voir la progression de ton œuf'))
+    .addSubcommand((s) => s.setName('sac').setDescription('Voir tes potions de combat'))
     .addSubcommand((s) => s.setName('collection').setDescription('Afficher une collection de Pets')
       .addUserOption((o) => memberOpt(o))
       .addIntegerOption((o) => o.setName('page').setDescription('Numéro de page').setMinValue(1)))

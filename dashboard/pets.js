@@ -58,6 +58,19 @@ module.exports = function registerPetRoutes(app, h) {
     }));
   });
 
+  // Le panneau public de la boutique affiche les œufs : on le met à jour après une modification
+  // des réglages des Pets (activation) ou des œufs
+  app.use('/guild/:guildId/pets', (req, res, next) => {
+    if (req.method === 'POST' && (req.path === '/' || req.path.startsWith('/eggs') || req.path.startsWith('/image/egg'))) {
+      res.on('finish', () => {
+        if (!req.guild || res.statusCode >= 400) return;
+        try { require('../modules/pets/items').ensurePotions(req.guild.id); } catch { /* rien */ }
+        require('../modules/shopDiscord').refreshPanel(req.guild).catch(() => {});
+      });
+    }
+    next();
+  });
+
   app.post('/guild/:guildId/pets', requireLogin, strictLimiter, requireGuildAdmin, (req, res) => {
     const guild = req.guild;
     const b = req.body;

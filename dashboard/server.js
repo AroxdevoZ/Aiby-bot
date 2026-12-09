@@ -50,10 +50,14 @@ const iconUrl = (g) => (g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.i
 async function requireGuildAdmin(req, res, next) {
   try {
     const sg = sessionGuild(req, req.params.guildId);
-    if (!sg) return res.status(403).render('error', { message: "Tu n'as pas la permission de gérer ce serveur." });
+    // La liste de la session vient de Discord à la connexion et peut être incomplète ou dépassée.
+    // Si le bot est sur le serveur, la vérification en direct ci-dessous fait foi (propriétaire ou « Gérer le serveur »).
+    const id = sg?.id ?? (/^\d{17,20}$/.test(String(req.params.guildId)) ? String(req.params.guildId) : null);
+    if (!id) return res.status(403).render('error', { message: "Tu n'as pas la permission de gérer ce serveur." });
 
-    const guild = customBots.guildFor(sg.id) || req.app.locals.client.guilds.cache.get(sg.id);
+    const guild = customBots.guildFor(id) || req.app.locals.client.guilds.cache.get(id);
     if (!guild) {
+      if (!sg) return res.status(403).render('error', { message: "Tu n'as pas la permission de gérer ce serveur." });
       req.session.flash = { type: 'warning', text: "Connecte d'abord ton bot à ce serveur pour utiliser les modules." };
       return res.redirect(`/guild/${sg.id}/custom-bot`);
     }
@@ -248,6 +252,12 @@ function startDashboard(client) {
       const live = customBots.guildFor(g.id) || client.guilds.cache.get(g.id);
       return { id: g.id, name: g.name, icon: iconUrl(g), memberCount: live?.memberCount ?? null, ready: Boolean(live) };
     });
+    // Serveurs dont le membre est propriétaire et où Aiby est présent, même s'ils manquent dans la liste de la session
+    for (const g of client.guilds.cache.values()) {
+      if (g.ownerId === req.session.user.id && !guilds.some((x) => x.id === g.id)) {
+        guilds.push({ id: g.id, name: g.name, icon: g.iconURL({ extension: 'png', size: 128 }), memberCount: g.memberCount, ready: true });
+      }
+    }
 
     // Les serveurs où le bot est déjà présent d'abord, puis l'ordre alphabétique
     guilds.sort((a, b) => Number(b.ready) - Number(a.ready) || a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
@@ -1888,9 +1898,11 @@ function startDashboard(client) {
     const parsed = economy.parseItem({
       name: b.name, description: b.description, emoji: str(b.emoji), price: str(b.price),
       stock: str(b.stock), perUser: str(b.perUser), roleId: str(b.roleId), enabled: b.enabled === 'on',
+      petKind: str(b.petKind), petPercent: str(b.petPercent), petTurns: str(b.petTurns),
     });
     if (!parsed.ok) return parsed;
     const roleId = parsed.item.role_id;
+    if (parsed.item.pet_item && str(b.roleId)) return { ok: false, reason: 'Une potion de Pet ne peut pas aussi donner un rôle : choisis « Aucun » comme rôle.' };
     if (str(b.roleId) && !roleId) return { ok: false, reason: 'Rôle invalide.' };
     if (roleId) {
       const role = req.guild.roles.cache.get(roleId);
@@ -1904,6 +1916,7 @@ function startDashboard(client) {
 
   app.get('/guild/:guildId/shop', requireLogin, requireGuildAdmin, (req, res) => {
     const guild = req.guild;
+    if (require('../modules/pets/items').ensurePotions(guild.id)) shopDiscord.refreshPanel(guild).catch(() => {});
     const cfg = economy.loadConfig(guild.id);
     const items = economy.listItems(guild.id).map((it) => {
       const role = it.role_id ? guild.roles.cache.get(it.role_id) : null;
@@ -1956,7 +1969,11 @@ function startDashboard(client) {
 
     const next = economy.normalizeConfig({
       ...current,
-      shop: { ...current.shop, enabled: b.shopEnabled === 'on', title, description, logChannelId: logChannel?.id ?? null },
+      shop: {
+        ...current.shop, enabled: b.shopEnabled === 'on', title, description, logChannelId: logChannel?.id ?? null,
+        // Couleurs des boutons (valeurs revérifiées par normalizeConfig)
+        buttons: Object.fromEntries(Object.keys(current.shop.buttons).map((k) => [k, str(b[`btn_${k}`]) || current.shop.buttons[k]])),
+      },
     });
     economy.saveConfig(guild.id, next);
 

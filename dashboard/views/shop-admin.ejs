@@ -54,6 +54,45 @@
           <span class="lbl">Description</span>
           <textarea name="shopDescription" rows="2" maxlength="500" placeholder="Bienvenue dans la boutique du serveur !"><%= cfg.shop.description %></textarea>
         </label>
+
+        <%
+          const BTN_COLORS = [
+            { value: 'primary', label: '🔵 Bleu', hex: '#5865f2' },
+            { value: 'secondary', label: '⚪ Gris', hex: '#4e5058' },
+            { value: 'success', label: '🟢 Vert', hex: '#248046' },
+            { value: 'danger', label: '🔴 Rouge', hex: '#da373c' },
+          ];
+          const BTN_LIST = [
+            { key: 'role', label: '🎭 Rôles' },
+            { key: 'pet', label: '🧪 Potions' },
+            { key: 'egg', label: '🥚 Œufs' },
+            { key: 'other', label: '🎁 Autres' },
+            { key: 'open', label: '🛒 Ouvrir la boutique' },
+          ];
+          const hexOf = (v) => (BTN_COLORS.find((c) => c.value === v) || BTN_COLORS[0]).hex;
+        %>
+        <div class="field">
+          <span class="lbl">Couleur des boutons sur Discord</span>
+          <div class="btn-colors" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+            <% BTN_LIST.forEach(b => { %>
+              <label class="field">
+                <span class="lbl"><%= b.label %></span>
+                <select name="btn_<%= b.key %>" data-preview="prev-<%= b.key %>">
+                  <% BTN_COLORS.forEach(c => { %>
+                    <option value="<%= c.value %>" <%= cfg.shop.buttons[b.key] === c.value ? 'selected' : '' %>><%= c.label %></option>
+                  <% }) %>
+                </select>
+              </label>
+            <% }) %>
+          </div>
+          <div class="btn-preview" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+            <% BTN_LIST.forEach(b => { %>
+              <span id="prev-<%= b.key %>" style="background:<%= hexOf(cfg.shop.buttons[b.key]) %>;color:#fff;border-radius:4px;padding:4px 12px;font-size:13px;font-weight:500"><%= b.label %></span>
+            <% }) %>
+          </div>
+          <span class="hint">L’aperçu change en direct ; pense à enregistrer. Discord n’autorise que ces 4 couleurs pour les boutons (pas de couleur libre). « Ouvrir la boutique » est le bouton du panneau public.</span>
+        </div>
+        <script src="/static/shop-colors.js" defer></script>
         <div class="actions"><button class="btn primary" type="submit">Enregistrer les réglages</button></div>
       </div>
     </form>
@@ -92,7 +131,7 @@
     <section class="panel">
       <header>
         <h2>Articles (<%= items.length %>/<%= maxItems %>)</h2>
-        <p>Avec un rôle, Aiby le donne tout de suite après l’achat. Sans rôle, l’achat est noté « à livrer » et c’est au staff de le livrer.</p>
+        <p>Avec un rôle, Aiby le donne tout de suite après l’achat. Une potion de Pet va directement dans le sac du membre. Sinon, l’achat est noté « à livrer » et c’est au staff de le livrer.</p>
       </header>
 
       <% if (!items.length) { %>
@@ -108,6 +147,7 @@
                 <strong><%= it.name %></strong>
                 <span class="badge <%= it.enabled ? 'on' : 'off' %>"><%= it.enabled ? 'En vente' : 'Masqué' %></span>
                 <% if (it.stock !== null) { %><span class="tiny muted">· stock : <%= it.stock %></span><% } %>
+                <% if (it.pet_item) { %><span class="tiny muted">· 🐾 potion de Pet</span><% } %>
               </div>
               <% if (it.problem) { %><p class="warn-text tiny"><%- icon('alert') %> <%= it.problem %></p><% } %>
               <%- include('partials/shop-item-fields', { it, roles }) %>
@@ -132,7 +172,7 @@
           <h2>Ajouter un article</h2>
           <p>Un rôle, un avantage, un objet à livrer… tout ce que tu veux.</p>
         </header>
-        <%- include('partials/shop-item-fields', { it: { name: '', description: '', emoji: '', price: 100, role_id: null, stock: null, per_user: null, enabled: 1 }, roles }) %>
+        <%- include('partials/shop-item-fields', { it: { name: '', description: '', emoji: '', price: 100, role_id: null, stock: null, per_user: null, enabled: 1, pet_item: null }, roles }) %>
         <div class="actions"><button class="btn primary" type="submit">+ Ajouter l’article</button></div>
       </form>
     <% } %>

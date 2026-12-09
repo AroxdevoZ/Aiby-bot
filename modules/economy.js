@@ -46,8 +46,13 @@ const DEFAULTS = {
   noCoinRoles: { mode: 'except', ids: [] },
   noCoinChannels: { mode: 'except', ids: [] },
   // panel : message public avec un bouton « Ouvrir la boutique »
-  shop: { enabled: false, title: 'Boutique', description: '', logChannelId: null, panel: { channelId: null, messageId: null } },
+  shop: {
+    enabled: false, title: 'Boutique', description: '', logChannelId: null, panel: { channelId: null, messageId: null },
+    // Couleur des boutons sur Discord : primary (bleu) | secondary (gris) | success (vert) | danger (rouge)
+    buttons: { role: 'primary', pet: 'success', egg: 'danger', other: 'secondary', open: 'primary' },
+  },
 };
+const BUTTON_COLORS = ['primary', 'secondary', 'success', 'danger'];
 
 // ---------- Base de données ----------
 db.exec(`
@@ -119,6 +124,12 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS shop_purchases_user ON shop_purchases (guild_id, user_id, item_id);
 `);
 
+// Potions de Pet : effet de l'article (JSON), NULL pour un article classique
+if (!db.prepare('PRAGMA table_info(shop_items)').all().some((c) => c.name === 'pet_item')) {
+  db.exec('ALTER TABLE shop_items ADD COLUMN pet_item TEXT');
+}
+const petItems = () => require('./pets/items'); // chargé à la demande (évite une boucle de require)
+
 const stmts = {
   get: db.prepare('SELECT * FROM economy_members WHERE guild_id = ? AND user_id = ?'),
   ensure: db.prepare('INSERT OR IGNORE INTO economy_members (guild_id, user_id) VALUES (?, ?)'),
@@ -149,12 +160,12 @@ const stmts = {
   item: db.prepare('SELECT * FROM shop_items WHERE id = ?'),
   countItems: db.prepare('SELECT COUNT(*) AS n FROM shop_items WHERE guild_id = ?'),
   addItem: db.prepare(`
-    INSERT INTO shop_items (guild_id, name, description, emoji, price, role_id, stock, per_user, enabled)
-    VALUES (@guild_id, @name, @description, @emoji, @price, @role_id, @stock, @per_user, @enabled)
+    INSERT INTO shop_items (guild_id, name, description, emoji, price, role_id, stock, per_user, enabled, pet_item)
+    VALUES (@guild_id, @name, @description, @emoji, @price, @role_id, @stock, @per_user, @enabled, @pet_item)
   `),
   updateItem: db.prepare(`
     UPDATE shop_items SET name = @name, description = @description, emoji = @emoji, price = @price,
-      role_id = @role_id, stock = @stock, per_user = @per_user, enabled = @enabled
+      role_id = @role_id, stock = @stock, per_user = @per_user, enabled = @enabled, pet_item = @pet_item
     WHERE id = @id AND guild_id = @guild_id
   `),
   deleteItem: db.prepare('DELETE FROM shop_items WHERE id = ? AND guild_id = ?'),
@@ -263,6 +274,9 @@ function normalizeConfig(raw) {
         channelId: SNOWFLAKE.test(String(s.panel?.channelId)) ? String(s.panel.channelId) : null,
         messageId: SNOWFLAKE.test(String(s.panel?.messageId)) ? String(s.panel.messageId) : null,
       },
+      buttons: Object.fromEntries(Object.entries(D.shop.buttons).map(([k, def]) => [
+        k, BUTTON_COLORS.includes(s.buttons?.[k]) ? s.buttons[k] : def,
+      ])),
     },
   };
 }
@@ -542,22 +556,29 @@ function parseItem(raw) {
   if (perUser.error) return { ok: false, reason: perUser.error };
   if (perUser.value === 0) return { ok: false, reason: 'La limite par membre doit être d’au moins 1 (vide = illimité).' };
 
-  const roleId = SNOWFLAKE.test(String(raw.roleId)) ? String(raw.roleId) : null;
+  // Potion de Pet : livrée dans le sac du membre (pas de rôle)
+  let petItem = null;
+  if (raw.petKind) {
+    const effect = petItems().parseEffect({ kind: raw.petKind, percent: raw.petPercent, turns: raw.petTurns });
+    if (!effect) return { ok: false, reason: 'Type de potion invalide.' };
+    petItem = JSON.stringify(effect);
+  }
+  const roleId = !petItem && SNOWFLAKE.test(String(raw.roleId)) ? String(raw.roleId) : null;
   return {
     ok: true,
     item: {
       name, description, emoji: emoji || null, price, role_id: roleId,
-      stock: stock.value, per_user: perUser.value, enabled: raw.enabled ? 1 : 0,
+      stock: stock.value, per_user: perUser.value, enabled: raw.enabled ? 1 : 0, pet_item: petItem,
     },
   };
 }
 
 function createItem(guildId, item) {
   if (stmts.countItems.get(guildId).n >= MAX_ITEMS) return { ok: false, reason: `${MAX_ITEMS} articles maximum.` };
-  const info = stmts.addItem.run({ ...item, guild_id: guildId });
+  const info = stmts.addItem.run({ pet_item: null, ...item, guild_id: guildId });
   return { ok: true, id: Number(info.lastInsertRowid) };
 }
-const updateItem = (guildId, id, item) => stmts.updateItem.run({ ...item, id, guild_id: guildId }).changes > 0;
+const updateItem = (guildId, id, item) => stmts.updateItem.run({ pet_item: null, ...item, id, guild_id: guildId }).changes > 0;
 const deleteItem = (guildId, id) => stmts.deleteItem.run(id, guildId).changes > 0;
 
 // Pourquoi un membre ne peut pas acheter cet article (null = il peut)
@@ -566,6 +587,10 @@ function whyNot(member, item, balance, cfg) {
   if (item.stock !== null && item.stock <= 0) return 'Rupture de stock.';
   if (item.per_user !== null && stmts.bought.get(member.guild.id, member.id, item.id).n >= item.per_user) {
     return item.per_user === 1 ? 'Déjà acheté.' : `Limite atteinte (${item.per_user} par membre).`;
+  }
+  if (item.pet_item) {
+    if (!petItems().parseEffect(item.pet_item)) return 'Article indisponible.';
+    if (!require('./pets/config').loadConfig(member.guild.id).enabled) return 'Le système de Pets est désactivé.';
   }
   if (item.role_id) {
     const role = member.guild.roles.cache.get(item.role_id);
@@ -589,12 +614,14 @@ const pay = db.transaction((member, itemId, cfg) => {
 
   stmts.spend.run(item.price, item.price, guildId, member.id);
   stmts.stockDown.run(item.id);
-  const status = item.role_id ? 'done' : 'pending';
+  // Potion : mise dans le sac tout de suite, dans la même transaction que le paiement
+  if (item.pet_item && !petItems().give(guildId, member.id, item)) throw new Error('Potion invalide');
+  const status = item.role_id || item.pet_item ? 'done' : 'pending';
   const info = stmts.addPurchase.run(guildId, member.id, item.id, item.name, item.price, status);
   const purchaseId = Number(info.lastInsertRowid);
   writeLog(guildId, 'purchase', {
     userId: member.id, amount: -item.price, itemId: item.id, itemName: item.name, purchaseId,
-    note: item.role_id ? 'Rôle donné automatiquement' : 'À livrer par le staff',
+    note: item.pet_item ? 'Potion ajoutée au sac du membre' : item.role_id ? 'Rôle donné automatiquement' : 'À livrer par le staff',
   });
   return { ok: true, item, purchaseId, status };
 });
@@ -603,6 +630,8 @@ const pay = db.transaction((member, itemId, cfg) => {
 const refund = db.transaction((guildId, purchaseId, { actorId = null, note = null } = {}) => {
   const p = stmts.purchase.get(purchaseId);
   if (!p || p.guild_id !== guildId || p.status === 'refunded') return false;
+  // Potion remboursée : on la reprend si elle est encore dans le sac (déjà bue = coins rendus quand même)
+  if (stmts.item.get(p.item_id)?.pet_item) petItems().take(guildId, p.user_id, p.item_id);
   stmts.ensure.run(guildId, p.user_id);
   stmts.spend.run(-p.price, -p.price, guildId, p.user_id);
   stmts.stockUp.run(p.item_id);
@@ -631,7 +660,9 @@ async function logPurchase(member, item, status, cfg) {
     .setTitle('🛒 Nouvel achat')
     .setDescription(
       `<@${member.id}> a acheté **${item.emoji ? `${item.emoji} ` : ''}${item.name}** pour **${format(cfg, item.price)}**.` +
-        (status === 'pending' ? '\n⏳ À livrer à la main (puis « Marquer comme livré » dans le dashboard).' : '\n✅ Rôle donné automatiquement.')
+        (status === 'pending'
+          ? '\n⏳ À livrer à la main (puis « Marquer comme livré » dans le dashboard).'
+          : item.pet_item ? '\n🎒 Potion ajoutée à son sac.' : '\n✅ Rôle donné automatiquement.')
     )
     .setTimestamp();
   await channel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch((err) => console.error('[economy] log :', err.message));
@@ -642,7 +673,13 @@ async function buy(member, itemId) {
   const cfg = loadConfig(member.guild.id);
   if (!cfg.enabled || !cfg.shop.enabled) return { ok: false, reason: 'La boutique est fermée.' };
 
-  const result = pay(member, itemId, cfg);
+  let result;
+  try {
+    result = pay(member, itemId, cfg);
+  } catch (err) {
+    console.error('[economy] achat :', err.message);
+    return { ok: false, reason: 'Achat impossible pour le moment.' };
+  }
   if (!result.ok) return result;
   const { item, purchaseId, status } = result;
 
@@ -718,6 +755,7 @@ const pendingCount = (guildId) => stmts.pendingCount.get(guildId).n;
 const purchasedCount = (guildId, userId, itemId) => stmts.bought.get(guildId, userId, itemId).n;
 
 module.exports = {
+  BUTTON_COLORS,
   MODULE, DEFAULTS, LOG_TYPES, LOG_SORTS, MAX_ITEMS, MAX_PRICE, MAX_COOLDOWN,
   loadConfig, saveConfig, normalizeConfig, format, cleanEmoji,
   hasLogo, logoPath, saveLogo, deleteLogo,
