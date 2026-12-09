@@ -72,6 +72,18 @@
         </div>
 
         <label class="field">
+          <span class="lbl">Rôle à retirer quand un membre prend un rôle (optionnel)</span>
+          <select name="removeRoleId">
+            <option value="">— Aucun —</option>
+            <% removable.forEach(r => { %>
+              <option value="<%= r.id %>" <%= r.id === panel.remove_role_id ? 'selected' : '' %>>@<%= r.name %></option>
+            <% }) %>
+          </select>
+          <span class="hint">Exemple : retirer « Nouveau » dès qu'un membre choisit un rôle dans ce panneau. Le rôle n'est pas rendu si le membre retire ensuite ses rôles.</span>
+          <% if (removeRoleProblem) { %><span class="tiny warn-text"><%- icon('alert') %> <%= removeRoleProblem %></span><% } %>
+        </label>
+
+        <label class="field">
           <span class="lbl">Image (lien https, optionnel)</span>
           <input type="text" name="image" maxlength="500" value="<%= panel.image_url || '' %>" placeholder="https://…">
         </label>
@@ -152,8 +164,9 @@
           <div class="actions"><button class="btn primary" type="submit">Ajouter la sélection</button></div>
         </form>
       <% } %>
+    </section>
 
-        <!-- Tous les rôles -->
+    <!-- Tous les rôles -->
     <section class="panel">
       <header>
         <h2>Entrée « Tous les rôles »</h2>
@@ -179,6 +192,13 @@
             <input type="text" name="allEmoji" maxlength="64" value="<%= panel.all_emoji || '' %>" placeholder="✨">
           </label>
         </div>
+        <label class="field">
+          <span class="lbl">Position dans le panneau</span>
+          <select name="allPosition">
+            <option value="start" <%= panel.all_position === 'start' ? 'selected' : '' %>>Au début (avant les autres rôles)</option>
+            <option value="end" <%= panel.all_position !== 'start' ? 'selected' : '' %>>À la fin (après les autres rôles)</option>
+          </select>
+        </label>
         <div class="actions"><button class="btn primary" type="submit">Enregistrer</button></div>
       </form>
     </section>

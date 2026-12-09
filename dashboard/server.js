@@ -653,6 +653,18 @@ function startDashboard(client) {
       .sort((a, b) => b.position - a.position)
       .map((r) => ({ id: r.id, name: r.name }));
 
+    // Rôles proposables comme « rôle à retirer » (hors rôles du panneau)
+    const removable = [...guild.roles.cache.values()]
+      .filter((r) => !used.has(r.id) && (r.id === panel.remove_role_id || !rr.checkRoleAssignable(guild, r, req.member)))
+      .sort((a, b) => b.position - a.position)
+      .map((r) => ({ id: r.id, name: r.name }));
+    const removeRole = panel.remove_role_id ? guild.roles.cache.get(panel.remove_role_id) : null;
+    const removeRoleProblem = panel.remove_role_id
+      ? (removeRole
+          ? (used.has(removeRole.id) ? 'Ce rôle fait aussi partie du panneau : il ne sera pas retiré.' : rr.checkRoleAssignable(guild, removeRole))
+          : 'Ce rôle a été supprimé du serveur.')
+      : null;
+
     res.render('role-panel', {
       guild: guildView(guild),
       active: 'roles',
@@ -662,6 +674,8 @@ function startDashboard(client) {
       items,
       previewItems: rr.getEntries(panel).map((i) => ({ label: i.label, emoji: i.emoji || '' })),
       available,
+      removable,
+      removeRoleProblem,
       styles: rr.STYLES,
       channels: textChannels(guild),
       messageUrl:
@@ -685,6 +699,7 @@ function startDashboard(client) {
       const color = str(req.body.color);
       const placeholder = str(req.body.placeholder);
       const image = str(req.body.image);
+      const removeRoleId = str(req.body.removeRoleId);
 
       if (!title || title.length > 100) return fail('Le titre doit faire entre 1 et 100 caractères.');
       if (description.length > 2000) return fail('La description est limitée à 2000 caractères.');
@@ -705,6 +720,17 @@ function startDashboard(client) {
       }
 
       const items = rr.getItems(panel.id);
+
+      // Rôle à retirer (optionnel) : revérifié côté serveur
+      let removeRole = null;
+      if (removeRoleId && removeRoleId !== panel.remove_role_id) {
+        removeRole = SNOWFLAKE.test(removeRoleId) ? guild.roles.cache.get(removeRoleId) : null;
+        if (!removeRole) return fail('Rôle à retirer introuvable.');
+        if (items.some((i) => i.role_id === removeRole.id)) return fail('Le rôle à retirer ne peut pas faire partie du panneau.');
+        const problem = rr.checkRoleAssignable(guild, removeRole, req.member);
+        if (problem) return fail(`Rôle à retirer : ${problem}`);
+      }
+
       const allOn = Boolean(panel.all_enabled);
       if (allOn && mode === 'unique') {
         return fail('« Tous les rôles » n’est pas compatible avec le mode « Un seul rôle à la fois » : désactive-le d’abord.');
@@ -725,6 +751,7 @@ function startDashboard(client) {
         color: color ? '#' + color.replace('#', '').toLowerCase() : null,
         placeholder: placeholder || null,
         image_url: imageUrl,
+        remove_role_id: removeRoleId ? (removeRole ? removeRole.id : panel.remove_role_id) : null,
       });
 
       if (panel.message_id) {
@@ -797,6 +824,7 @@ function startDashboard(client) {
       const enabled = req.body.allEnabled === 'on';
       const label = str(req.body.allLabel).slice(0, 80) || null;
       const emoji = str(req.body.allEmoji) || null;
+      const position = req.body.allPosition === 'start' ? 'start' : 'end';
       const items = rr.getItems(panel.id);
 
       if (emoji && !rr.isValidEmoji(emoji)) return fail('Emoji invalide : un emoji classique ou un emoji personnalisé <:nom:id>.');
@@ -808,7 +836,7 @@ function startDashboard(client) {
         if (emoji && items.some((i) => i.emoji === emoji)) return fail('Cet emoji est déjà utilisé par un rôle du panneau.');
       }
 
-      rr.updatePanel(panel.id, { all_enabled: enabled ? 1 : 0, all_label: label, all_emoji: emoji });
+      rr.updatePanel(panel.id, { all_enabled: enabled ? 1 : 0, all_label: label, all_emoji: emoji, all_position: position });
       await rr.refreshPublished(guild, panel.id);
       setFlash(req, 'success', enabled ? 'Entrée « Tous les rôles » activée ✅' : 'Entrée « Tous les rôles » désactivée ✅');
       res.redirect(back);

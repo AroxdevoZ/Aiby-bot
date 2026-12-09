@@ -57,6 +57,8 @@ const extraCols = {
   all_enabled: 'INTEGER NOT NULL DEFAULT 0',
   all_label: 'TEXT',
   all_emoji: 'TEXT',
+  all_position: "TEXT NOT NULL DEFAULT 'end'", // « Tous les rôles » au début ('start') ou à la fin ('end')
+  remove_role_id: 'TEXT', // rôle optionnel retiré quand le membre prend un rôle du panneau
 };
 for (const [col, type] of Object.entries(extraCols)) {
   if (!existingCols.includes(col)) db.exec(`ALTER TABLE rr_panels ADD COLUMN ${col} ${type}`);
@@ -73,7 +75,7 @@ const q = {
   ),
   updatePanel: db.prepare(
     `UPDATE rr_panels SET title = ?, description = ?, style = ?, mode = ?, color = ?, placeholder = ?,
-       image_url = ?, all_enabled = ?, all_label = ?, all_emoji = ? WHERE id = ?`
+       image_url = ?, all_enabled = ?, all_label = ?, all_emoji = ?, all_position = ?, remove_role_id = ? WHERE id = ?`
   ),
   deletePanel: db.prepare('DELETE FROM rr_panels WHERE id = ?'),
   setMessage: db.prepare('UPDATE rr_panels SET channel_id = ?, message_id = ? WHERE id = ?'),
@@ -105,6 +107,7 @@ function updatePanel(panelId, fields) {
     n.title, n.description ?? '', n.style, n.mode,
     n.color ?? null, n.placeholder ?? null, n.image_url ?? null,
     n.all_enabled ? 1 : 0, n.all_label ?? null, n.all_emoji ?? null,
+    n.all_position === 'start' ? 'start' : 'end', n.remove_role_id ?? null,
     panelId
   );
 }
@@ -133,7 +136,7 @@ const allIsActive = (panel) => Boolean(panel.all_enabled) && panel.mode !== 'uni
 function getEntries(panel) {
   const entries = getItems(panel.id);
   if (allIsActive(panel)) {
-    entries.push({
+    entries[panel.all_position === 'start' ? 'unshift' : 'push']({
       role_id: ALL_ID,
       label: panel.all_label || 'Tous les rôles',
       emoji: panel.all_emoji || null,
@@ -191,6 +194,17 @@ function checkRoleAssignable(guild, role, invokerMember = null) {
     return 'Tu ne peux pas utiliser un rôle supérieur ou égal au tien.';
   }
   return null;
+}
+
+// Rôle à retirer quand le membre prend un rôle du panneau (optionnel).
+// Retourne le rôle seulement si le membre l'a et qu'Aiby peut le gérer.
+function getRoleToDrop(guild, panel, member) {
+  if (!panel.remove_role_id) return null;
+  const role = guild.roles.cache.get(panel.remove_role_id);
+  if (!role || !member.roles.cache.has(role.id)) return null;
+  if (getItems(panel.id).some((it) => it.role_id === role.id)) return null; // rôle aussi dans le panneau
+  if (checkRoleAssignable(guild, role)) return null;
+  return role;
 }
 
 // ---------- Rendu : un rendu par style ----------
@@ -409,6 +423,12 @@ async function handleChoice(interaction, expectedStyle, selectedIds, panelId) {
     }
   }
 
+  // Rôle optionnel à retirer dès qu'un rôle du panneau est pris
+  if (toAdd.length) {
+    const drop = getRoleToDrop(guild, panel, member);
+    if (drop && !toRemove.some((r) => r.id === drop.id)) toRemove.push(drop);
+  }
+
   try {
     if (toAdd.length) await member.roles.add(toAdd, 'Rôles par panneau');
     if (toRemove.length) await member.roles.remove(toRemove, 'Rôles par panneau');
@@ -495,7 +515,11 @@ async function handleReaction(reaction, user, added) {
         .filter((r) => r && !checkRoleAssignable(guild, r));
       if (added) {
         const missing = roles.filter((r) => !member.roles.cache.has(r.id));
-        if (missing.length) await member.roles.add(missing, 'Rôles par réaction (tous)');
+        if (missing.length) {
+          await member.roles.add(missing, 'Rôles par réaction (tous)');
+          const drop = getRoleToDrop(guild, panel, member);
+          if (drop) await member.roles.remove(drop, 'Rôles par réaction (rôle à retirer)');
+        }
       } else {
         const owned = roles.filter((r) => member.roles.cache.has(r.id));
         if (owned.length) await member.roles.remove(owned, 'Rôles par réaction (tous)');
@@ -519,6 +543,8 @@ async function handleReaction(reaction, user, added) {
         }
       }
       await member.roles.add(role, 'Rôles par réaction');
+      const drop = getRoleToDrop(guild, panel, member);
+      if (drop) toRemove.push(drop.id);
       if (toRemove.length) await member.roles.remove(toRemove, 'Rôles par réaction (choix unique)');
     } else if (member.roles.cache.has(role.id)) {
       await member.roles.remove(role, 'Rôles par réaction');
