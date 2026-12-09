@@ -1166,6 +1166,23 @@ function startDashboard(client) {
     ].filter(Boolean);
   }
 
+  // Images du récap : les 15 prochains jours + les images de jours déjà passés
+  function episodeImagesView(guildId) {
+    const base = `${episodesUrl(guildId)}/images`;
+    const today = episodes.parisNow().date;
+    const imageDays = episodes.imageDates().map((date) => {
+      const has = episodes.hasImage(guildId, date);
+      return {
+        date,
+        label: episodes.shortDate(date),
+        isToday: date === today,
+        url: has ? `${base}/${date}?v=${episodes.imageVersion(guildId, date)}` : null,
+      };
+    });
+    const pastImages = episodes.listImageDates(guildId).filter((d) => d < today).length;
+    return { imageDays, pastImages, todayImage: imageDays[0].url };
+  }
+
   async function renderEpisodes(req, res, { values, status = 200, flash } = {}) {
     const guild = req.guild;
     if (flash) res.locals.flash = flash;
@@ -1190,6 +1207,7 @@ function startDashboard(client) {
       warnings: episodeWarnings(guild, v),
       today,
       todayLabel: episodes.longDate(episodes.parisNow().date),
+      ...episodeImagesView(guild.id),
       apiError,
       hasKey: st.hasKey,
       recapSentToday: st.recapSentToday,
@@ -1252,12 +1270,66 @@ function startDashboard(client) {
     }
   });
 
+  // ----- Images du récap -----
+  const recapImageUpload = express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '5mb' });
+  const IMAGE_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+  app.get('/guild/:guildId/episodes/images/:date', requireLogin, requireGuildAdmin, (req, res) => {
+    const { date } = req.params;
+    if (!IMAGE_DATE_RE.test(date) || !episodes.hasImage(req.guild.id, date)) return res.status(404).end();
+    res.set('Cache-Control', 'private, max-age=86400');
+    res.sendFile(episodes.imagePath(req.guild.id, date));
+  });
+
+  app.post('/guild/:guildId/episodes/images/:date', requireLogin, writeLimiter, requireGuildAdmin, recapImageUpload, async (req, res) => {
+    const { date } = req.params;
+    if (!IMAGE_DATE_RE.test(date)) return res.status(400).json({ error: 'Date invalide.' });
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).json({ error: 'Image manquante ou format non supporté (PNG, JPG ou WebP).' });
+    }
+    try {
+      await episodes.saveImage(req.guild.id, date, req.body);
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('[dashboard episodes image]', err.message);
+      res.status(400).json({ error: err.expose ? err.message : 'Image illisible ou abîmée.' });
+    }
+  });
+
+  app.post('/guild/:guildId/episodes/images/:date/delete', requireLogin, writeLimiter, requireGuildAdmin, (req, res) => {
+    const { date } = req.params;
+    if (!IMAGE_DATE_RE.test(date)) return res.status(400).json({ error: 'Date invalide.' });
+    episodes.deleteImage(req.guild.id, date);
+    res.json({ ok: true });
+  });
+
+  app.post('/guild/:guildId/episodes/images/:date/test', requireLogin, strictLimiter, requireGuildAdmin, async (req, res) => {
+    const { date } = req.params;
+    if (!IMAGE_DATE_RE.test(date)) return res.status(400).json({ error: 'Date invalide.' });
+    try {
+      await episodes.sendImageTest(req.guild, date);
+      const ch = req.guild.channels.cache.get(episodes.getConfig(req.guild.id).channelId);
+      res.json({ ok: true, message: `Récap du ${episodes.shortDate(date)} envoyé${ch ? ` dans #${ch.name}` : ''} ✅` });
+    } catch (err) {
+      console.error('[dashboard episodes test image]', err.message);
+      res.status(400).json({ error: err.expose ? err.message : `Envoi impossible : ${err.message}` });
+    }
+  });
+
+  app.post('/guild/:guildId/episodes/images-purge', requireLogin, strictLimiter, requireGuildAdmin, (req, res) => {
+    const n = episodes.deletePastImages(req.guild.id);
+    setFlash(req, 'success', n ? `${n} ancienne(s) image(s) supprimée(s) ✅` : 'Aucune ancienne image à supprimer.');
+    res.redirect(episodesUrl(req.guild.id));
+  });
+
   app.post('/guild/:guildId/episodes/test', requireLogin, strictLimiter, requireGuildAdmin, async (req, res, next) => {
     try {
       try {
-        const { count } = await episodes.sendRecapNow(req.guild);
-        setFlash(req, count ? 'success' : 'warning',
-          count ? `Récap envoyé dans le salon ✅ (${count} épisode${count > 1 ? 's' : ''})` : 'Aucun épisode VF au planning aujourd’hui : rien à envoyer.');
+        const { count, image } = await episodes.sendRecapNow(req.guild);
+        setFlash(req, count || image ? 'success' : 'warning',
+          image ? 'Récap envoyé dans le salon avec l’image du jour ✅'
+            : count ? `Récap envoyé dans le salon ✅ (${count} épisode${count > 1 ? 's' : ''})`
+            : 'Aucun épisode VF au planning aujourd’hui : rien à envoyer.');
       } catch (err) {
         setFlash(req, 'error', `Test impossible : ${err.message}`);
       }

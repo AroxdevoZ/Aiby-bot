@@ -638,3 +638,22 @@ table.logs { width: 100%; border-collapse: collapse; font-size: .85rem; }
 .sr-dist-row .tiny { text-align: right; font-variant-numeric: tabular-nums; }
 .sr-bar { height: 6px; border-radius: 99px; background: var(--panel2); overflow: hidden; }
 .sr-bar > span { display: block; height: 100%; width: 0; background: #e8c15a; border-radius: 99px; }
+
+/* ----- Épisodes VF : aperçu et images du récap ----- */
+.embed-desc .ep-pv { white-space: normal; margin-bottom: 6px; }
+.embed-desc .ep-pv small { display: block; color: #949ba4; font-size: .76rem; }
+.embed-desc:has(.ep-pv) { white-space: normal; }
+.embed-img { display: block; max-width: 100%; border-radius: 4px; margin-top: 8px; }
+.ep-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.ep-day { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line2); border-radius: 8px; background: var(--panel2); }
+.ep-day.has { border-color: var(--accent); }
+.ep-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.ep-day-head strong { text-transform: capitalize; font-size: .86rem; }
+.ep-day-img { aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: 6px; background: rgba(0, 0, 0, .25); overflow: hidden; }
+.ep-day-img img { width: 100%; height: 100%; object-fit: cover; }
+.ep-day-actions { display: flex; gap: 6px; }
+.ep-day-actions .btn { padding: 0 10px; }
+.ep-day-actions .btn.ghost { flex: 1; }
+.ep-purge { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ep-day .ep-test { width: 100%; }
+#ep-images hr.sep { border: 0; border-top: 1px solid var(--line2); margin: 16px 0; }

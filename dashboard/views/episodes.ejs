@@ -129,6 +129,46 @@
         <button class="btn ghost" type="submit" <%= !values.channelId ? 'disabled' : '' %>>Envoyer le récap maintenant (test, sans mention)</button>
       </form>
     </section>
+
+    <section class="panel" id="ep-images" data-base="<%= base %>/images">
+      <header>
+        <h2>Images du récap</h2>
+        <p>Pour chaque jour, tu peux remplacer la liste des épisodes par une image (PNG, JPG ou WebP, 5 Mo max). Sans image, le récap garde la liste habituelle.</p>
+      </header>
+      <div class="ep-days">
+        <% imageDays.forEach(d => { %>
+          <div class="ep-day<%= d.url ? ' has' : '' %>" data-date="<%= d.date %>">
+            <div class="ep-day-head">
+              <strong><%= d.label %></strong>
+              <% if (d.isToday) { %><span class="tiny muted">Aujourd'hui</span><% } %>
+            </div>
+            <div class="ep-day-img">
+              <% if (d.url) { %><img src="<%= d.url %>" alt="Image du <%= d.label %>" loading="lazy"><% } else { %><span class="tiny muted">Liste des épisodes</span><% } %>
+            </div>
+            <div class="ep-day-actions">
+              <button class="btn ghost" type="button" data-act="upload"><%= d.url ? 'Remplacer' : 'Ajouter' %></button>
+              <% if (d.url) { %><button class="btn danger" type="button" data-act="delete" title="Supprimer l'image" aria-label="Supprimer l'image"><%- icon('x') %></button><% } %>
+            </div>
+            <% if (d.url) { %>
+              <button class="btn ghost ep-test" type="button" data-act="test" <%= !values.channelId ? 'disabled' : '' %>
+                      title="Envoie le récap de ce jour avec son image dans le salon des annonces, sans mention">Envoyer pour test</button>
+            <% } %>
+          </div>
+        <% }) %>
+      </div>
+      <input type="file" id="ep-file" accept="image/png,image/jpeg,image/webp" hidden>
+      <p class="hint" id="ep-img-status" role="status"></p>
+
+      <hr class="sep">
+      <form method="post" action="<%= base %>/images-purge" class="ep-purge"
+            data-confirm="Supprimer définitivement les <%= pastImages %> image(s) des jours passés ?">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <span class="muted tiny">
+          <%= pastImages ? pastImages + ' image(s) de jours déjà passés sont encore stockées.' : 'Aucune ancienne image stockée.' %>
+        </span>
+        <button class="btn danger" type="submit" <%= pastImages ? '' : 'disabled' %>>Supprimer les anciennes images</button>
+      </form>
+    </section>
   </div>
 
   <aside class="preview-col">
@@ -142,6 +182,9 @@
         <div class="content-line" id="pv-content"></div>
         <div class="embed" id="pv-embed" style="border-left-color: <%= values.color %>">
           <div class="embed-title link">📺 Épisodes VF du <%= todayLabel %></div>
+          <% if (todayImage) { %>
+            <img class="embed-img" src="<%= todayImage %>" alt="Image du récap d'aujourd'hui">
+          <% } else { %>
           <div class="embed-desc">
             <% (today.length ? today.slice(0, 5) : [{ time: '16:00', title: 'Nom de l’anime', season: 2, number: 7, platform: 'Crunchyroll' }]).forEach(r => { %>
               <div class="ep-pv">
@@ -150,6 +193,7 @@
               </div>
             <% }) %>
           </div>
+          <% } %>
           <div class="embed-foot"><%= today.length || 1 %> épisode(s) · heures de Paris · Bureau des Otakus</div>
         </div>
       </div>
