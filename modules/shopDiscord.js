@@ -32,14 +32,16 @@ function eggsOnSale(guildId) {
 
 // Ligne d'un article : nom et prix, puis en petit (une seule ligne) l'effet de la potion ou la description
 const oneLine = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+// Prix court dans les listes : « 60 🪙 » (le nom de la monnaie seulement s'il n'y a pas d'emoji)
+const price = (cfg, n) => (cfg.currency.emoji ? `${Number(n || 0).toLocaleString('fr-FR')} ${cfg.currency.emoji}` : economy.format(cfg, n));
 function itemLine(cfg, it, extra = []) {
   const detail = [it.pet_item ? potionText(it) : cut(oneLine(it.description), 70), ...extra].filter(Boolean);
-  return `${it.emoji || '🎁'} **${it.name}** · ${economy.format(cfg, it.price)}` + (detail.length ? `\n-# ${detail.join(' · ')}` : '');
+  return `${it.emoji || '🎁'} **${it.name}** · ${price(cfg, it.price)}` + (detail.length ? `\n-# ${detail.join(' · ')}` : '');
 }
 function eggLine(cfg, e) {
   const msgs = `${e.messages} message${e.messages > 1 ? 's' : ''} pour éclore`;
   const detail = [cut(oneLine(e.description), 50), msgs].filter(Boolean).join(' · ');
-  return `${e.emoji || '🥚'} **${e.name}** · ${economy.format(cfg, e.price)}\n-# ${detail}`;
+  return `${e.emoji || '🥚'} **${e.name}** · ${price(cfg, e.price)}\n-# ${detail}`;
 }
 
 // Texte de la boutique : un vrai titre par section non vide, les articles serrés en dessous.
