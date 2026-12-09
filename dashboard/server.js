@@ -155,6 +155,7 @@ const CARD_PAGES = [
       activateLabel: "le message d'au revoir",
       audience: 'Ce qui sera affiché quand un membre part.',
       mention: false,
+      causeVars: true, // {cause}, {moderator}, {reason}
     },
   },
 ];
@@ -519,6 +520,7 @@ function startDashboard(client) {
           serverName: req.guild.name,
           avatarUrl: req.member.displayAvatarURL({ extension: 'png', size: 256 }),
           memberCount: req.guild.memberCount,
+          cause: pg.kind === 'goodbye' ? 'Banni par Modérateur · Raison : exemple' : '',
           card: cardFromBody(req.body, pg.kind),
         });
         res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });

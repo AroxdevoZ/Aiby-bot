@@ -46,7 +46,7 @@
         <label class="field">
           <span class="lbl">Message Discord</span>
           <textarea name="message" id="message" rows="3" maxlength="500" required><%= cfg.message %></textarea>
-          <span class="hint">Variables : <code>{user}</code> <%= pg.mention ? 'mention' : 'nom du membre' %> · <code>{username}</code> · <code>{server}</code> · <code>{count}</code></span>
+          <span class="hint">Variables : <code>{user}</code> <%= pg.mention ? 'mention' : 'nom du membre' %> · <code>{username}</code> · <code>{server}</code> · <code>{count}</code><% if (pg.causeVars) { %> · <code>{cause}</code> motif du départ · <code>{moderator}</code> · <code>{reason}</code><br>Si le message ne contient aucune de ces trois variables, le motif est ajouté automatiquement sur une nouvelle ligne : 🚪 départ volontaire, 👢 expulsion ou 🔨 ban, avec le modérateur et la raison.<% } %></span>
         </label>
       </div>
     </section>
@@ -86,7 +86,7 @@
     <section class="panel">
       <header>
         <h2>Textes de la carte</h2>
-        <p>Laisse un champ vide pour masquer la ligne. Variables : <code>{user}</code> (pseudo du serveur), <code>{username}</code>, <code>{server}</code>, <code>{count}</code>.</p>
+        <p>Laisse un champ vide pour masquer la ligne. Variables : <code>{user}</code> (pseudo du serveur), <code>{username}</code>, <code>{server}</code>, <code>{count}</code><% if (pg.causeVars) { %>, <code>{cause}</code> (ex. « Banni par LeBeater · Compte piraté »)<% } %>.</p>
       </header>
       <div class="fields">
         <div class="grid-2">
@@ -188,7 +188,8 @@
              data-username="<%= me.username %>"
              data-server="<%= guild.name %>"
              data-count="<%= guild.memberCount %>"
-             data-mention="<%= pg.mention ? '1' : '0' %>"></div>
+             data-mention="<%= pg.mention ? '1' : '0' %>"
+             data-cause="<%= pg.causeVars ? '1' : '0' %>" style="white-space: pre-line"></div>
         <img id="card-img" class="card-preview" alt="Aperçu de la carte"
              src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
         <p class="tiny" id="card-status"></p>

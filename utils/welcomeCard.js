@@ -105,7 +105,8 @@ function fillVars(template, vars) {
     .replaceAll('{user}', String(vars.user))
     .replaceAll('{username}', String(vars.username))
     .replaceAll('{server}', String(vars.server))
-    .replaceAll('{count}', String(vars.count));
+    .replaceAll('{count}', String(vars.count))
+    .replaceAll('{cause}', String(vars.cause ?? ''));
 }
 
 // ---------- Images de fond (une par serveur ET par type de carte) ----------
@@ -160,12 +161,12 @@ function deleteBackground(guildId, kind = 'welcome') {
 }
 
 // ---------- Génération de l'image ----------
-async function createWelcomeCard({ kind = 'welcome', guildId, username, displayName, serverName, avatarUrl, memberCount, card }) {
+async function createWelcomeCard({ kind = 'welcome', guildId, username, displayName, serverName, avatarUrl, memberCount, cause = '', card }) {
   const cfg = normalizeCard(card, kind);
   const font = FONTS[cfg.font]?.available ? FONTS[cfg.font] : FONTS.system;
   const family = font.family === 'sans-serif' ? 'sans-serif' : `"${font.family}"`;
   const fontStr = (size, bold) => `${font.bold && bold ? 'bold ' : ''}${size}px ${family}`;
-  const vars = { user: displayName || username, username, server: serverName || '', count: memberCount };
+  const vars = { user: displayName || username, username, server: serverName || '', count: memberCount, cause };
 
   const W = CARD_W;
   const H = CARD_H;
@@ -213,7 +214,7 @@ async function createWelcomeCard({ kind = 'welcome', guildId, username, displayN
   // Textes : la taille diminue toute seule si la ligne est trop longue
   ctx.textAlign = 'center';
   const drawLine = (template, y, color, size, bold) => {
-    const t = fillVars(template, vars);
+    const t = fillVars(template, vars).trim();
     if (!t) return; // ligne vide = ligne masquée
     let s = size;
     ctx.font = fontStr(s, bold);

@@ -10,11 +10,19 @@ const token = () => form.elements._csrf.value;
 // ----- Aperçu du texte Discord (textContent : jamais d'HTML injecté) -----
 function renderText() {
   const d = out.dataset;
-  out.textContent = input.value
-        .replaceAll('{user}', (d.mention === '1' ? '@' : '') + d.display)
+  let text = input.value;
+  // Page « Au revoir » : exemple de motif, ajouté en bas si le message ne le place pas
+  if (d.cause === '1' && !['{cause}', '{moderator}', '{reason}'].some((v) => text.includes(v))) {
+    text += '\n{cause}';
+  }
+  out.textContent = text
+    .replaceAll('{user}', (d.mention === '1' ? '@' : '') + d.display)
     .replaceAll('{username}', d.username)
     .replaceAll('{server}', d.server)
-    .replaceAll('{count}', d.count);
+    .replaceAll('{count}', d.count)
+    .replaceAll('{cause}', '🔨 Banni par Modérateur · Raison : exemple')
+    .replaceAll('{moderator}', 'Modérateur')
+    .replaceAll('{reason}', 'exemple');
 }
 
 // ----- Affichage du code couleur à côté des pastilles -----
