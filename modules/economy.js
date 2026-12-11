@@ -648,14 +648,9 @@ function markDelivered(guildId, purchaseId, { actorId = null } = {}) {
   return true;
 }
 
-async function logPurchase(member, item, status, cfg) {
-  if (!cfg.shop.logChannelId) return;
-  const channel = await member.guild.channels.fetch(cfg.shop.logChannelId).catch(() => null);
-  if (!channel?.isTextBased()) return;
-  const perms = channel.permissionsFor(member.guild.members.me);
-  if (!perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) return;
-
-  const embed = new EmbedBuilder()
+// Reçu d'achat (embed « Nouvel achat »)
+function purchaseEmbed(member, item, status, cfg) {
+  return new EmbedBuilder()
     .setColor(status === 'pending' ? 0xf0b43c : 0x3ecf8e)
     .setTitle('🛒 Nouvel achat')
     .setDescription(
@@ -665,6 +660,19 @@ async function logPurchase(member, item, status, cfg) {
           : item.pet_item ? '\n🎒 Potion ajoutée à son sac.' : '\n✅ Rôle donné automatiquement.')
     )
     .setTimestamp();
+}
+
+// Le salon des achats est-il le même que celui du panneau de la boutique ?
+// Dans ce cas on n'y publie rien : le reçu est envoyé en privé (éphémère) à l'acheteur, pour ne pas polluer le salon.
+const receiptIsPrivate = (cfg) => !!cfg.shop.logChannelId && cfg.shop.logChannelId === cfg.shop.panel?.channelId;
+
+async function logPurchase(member, item, status, cfg) {
+  if (!cfg.shop.logChannelId || receiptIsPrivate(cfg)) return;
+  const channel = await member.guild.channels.fetch(cfg.shop.logChannelId).catch(() => null);
+  if (!channel?.isTextBased()) return;
+  const perms = channel.permissionsFor(member.guild.members.me);
+  if (!perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) return;
+  const embed = purchaseEmbed(member, item, status, cfg);
   await channel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch((err) => console.error('[economy] log :', err.message));
 }
 
@@ -693,7 +701,10 @@ async function buy(member, itemId) {
     }
   }
   await logPurchase(member, item, status, cfg);
-  return { ok: true, item, status, balance: getBalance(member.guild.id, member.id).balance };
+  return {
+    ok: true, item, status, balance: getBalance(member.guild.id, member.id).balance,
+    privateReceipt: receiptIsPrivate(cfg) ? purchaseEmbed(member, item, status, cfg) : null,
+  };
 }
 
 // ---------- Recherche dans le journal ----------
@@ -762,5 +773,5 @@ module.exports = {
   handleMessage, handleDelete, handleBulkDelete, startVoice, voiceTick,
   getBalance, addCoins, setCoins, spendCoins, leaderboard, countRich, totalSupply, resetGuild,
   listItems, getItem, parseItem, createItem, updateItem, deleteItem,
-  whyNot, buy, refund, searchLogs, writeLog, setLogActor, markDelivered, recentPurchases, pendingPurchases, userPurchases, pendingCount, purchasedCount,
+  whyNot, buy, purchaseEmbed, refund, searchLogs, writeLog, setLogActor, markDelivered, recentPurchases, pendingPurchases, userPurchases, pendingCount, purchasedCount,
 };

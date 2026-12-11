@@ -326,6 +326,10 @@ async function handleShopInteraction(interaction) {
             ? `✅ Tu as acheté ${what} ! Un membre du staff va te le livrer.`
             : `✅ Tu as acheté ${what} ! Le rôle <@&${result.item.role_id}> t’a été donné.`;
       await interaction.editReply(messageView(member, cfg, text, 0x3ecf8e, cat || sectionOf(result.item), page));
+      // Reçu privé : seul l'acheteur le voit, avec « Rejeter ce message »
+      if (result.privateReceipt) {
+        await interaction.followUp({ embeds: [result.privateReceipt], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }).catch(() => {});
+      }
       refreshPanel(member.guild).catch(() => {}); // le stock affiché sur le panneau change
       return undefined;
     }
