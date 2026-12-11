@@ -3,6 +3,7 @@ const { handleReactionRoleComponent } = require('../modules/reactionRoles');
 const { handleShopInteraction } = require('../modules/shopDiscord');
 const pets = require('../modules/pets/interactions');
 const staffRating = require('../modules/staffRating');
+const tickets = require('../modules/tickets');
 
 module.exports = {
   name: Events.InteractionCreate,
@@ -31,6 +32,12 @@ module.exports = {
       // Système de Pets : boutons, menus et fenêtres « pet:… »
       if ((interaction.isMessageComponent() || interaction.isModalSubmit()) && interaction.customId.startsWith('pet:')) {
         await pets.handleComponent(interaction);
+        return;
+      }
+
+      // Tickets : panneau, formulaire, revendication, transfert, aide, fermeture « tk:… »
+      if ((interaction.isMessageComponent() || interaction.isModalSubmit()) && interaction.customId.startsWith('tk:')) {
+        await tickets.handleComponent(interaction);
         return;
       }
 

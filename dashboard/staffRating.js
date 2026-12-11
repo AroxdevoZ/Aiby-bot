@@ -109,7 +109,7 @@ module.exports = function registerStaffRatingRoutes(app, h) {
       cooldownHours,
       minVotes,
       comments: b.comments === 'on',
-      ticket: { enabled: b.ticketEnabled === 'on' },
+      ticket: cfg.ticket, // réglé dans la page Tickets
     });
     setFlash(req, 'success', staffRoleIds.length ? 'Réglages enregistrés ✅' : 'Réglages enregistrés. Choisis au moins un rôle staff pour que les membres puissent noter.');
     res.redirect(back);

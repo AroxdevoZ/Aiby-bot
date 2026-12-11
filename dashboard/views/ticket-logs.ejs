@@ -1,0 +1,159 @@
+<%- include('partials/guild-head', { title: 'Logs des tickets', guild, active }) %>
+<% const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n); %>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('ticket') %></span>
+    <h1>Logs des tickets</h1>
+    <p class="muted">Tout ce qui se passe sur les <a class="link" href="<%= ticketsUrl %>">tickets</a> : ouvertures, revendications, transferts, demandes d'aide, notes, fermetures, transcripts. Gardés 1 an, transcripts compris.</p>
+  </div>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+
+<!-- Recherche -->
+<form method="get" action="<%= base %>" class="panel settings log-search">
+  <div class="presets">
+    <% presets.forEach(p => { %><a class="chip-link" href="<%= p.url %>"><%= p.label %></a><% }) %>
+  </div>
+
+  <div class="search-grid">
+    <label class="field">
+      <span class="lbl">Membre (auteur du ticket)</span>
+      <input type="text" name="member" value="<%= form.member %>" placeholder="Pseudo, mention ou ID">
+    </label>
+    <label class="field">
+      <span class="lbl">Fait par</span>
+      <input type="text" name="by" value="<%= form.by %>" placeholder="Pseudo ou ID d’un membre du staff">
+    </label>
+    <label class="field">
+      <span class="lbl">N° de ticket</span>
+      <input type="text" name="ticket" value="<%= form.ticket %>" placeholder="Ex. : 12">
+    </label>
+    <label class="field">
+      <span class="lbl">Catégorie</span>
+      <input type="text" name="category" value="<%= form.category %>" placeholder="Ex. : Support">
+    </label>
+    <label class="field">
+      <span class="lbl">Du</span>
+      <input type="date" name="from" value="<%= form.from %>">
+    </label>
+    <label class="field">
+      <span class="lbl">Au</span>
+      <input type="date" name="to" value="<%= form.to %>">
+    </label>
+    <label class="field">
+      <span class="lbl">Tri</span>
+      <select name="sort">
+        <option value="recent" <%= form.sort !== 'old' ? 'selected' : '' %>>Plus récents</option>
+        <option value="old" <%= form.sort === 'old' ? 'selected' : '' %>>Plus anciens</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="field">
+    <span class="lbl">Actions <span class="hint">(aucune cochée = toutes)</span></span>
+    <div class="type-groups">
+      <% Object.entries(groups).forEach(([group, list]) => { %>
+        <div class="type-group">
+          <span class="tiny muted"><%= group %></span>
+          <div class="chips-check">
+            <% list.forEach(([key, t]) => { %>
+              <label class="check-chip">
+                <input type="checkbox" name="type" value="<%= key %>" <%= form.types.includes(key) ? 'checked' : '' %>>
+                <span><%= t.label %></span>
+              </label>
+            <% }) %>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn primary" type="submit"><%- icon('search') %> Rechercher</button>
+    <% if (filtered) { %><a class="btn ghost" href="<%= base %>">Effacer les filtres</a><% } %>
+    <a class="btn ghost" href="<%= csvUrl %>"><%- icon('download') %> Exporter en CSV</a>
+    <span class="hint">Clique sur un n° de ticket pour voir tout son historique.</span>
+  </div>
+</form>
+
+<!-- Résumé -->
+<div class="log-stats">
+  <div class="stat"><span class="tiny muted">Résultats</span><strong><%= stats.total %></strong></div>
+  <div class="stat"><span class="tiny muted">Tickets concernés</span><strong><%= stats.tickets %></strong></div>
+  <div class="stat"><span class="tiny muted">Ouverts / fermés</span><strong><%= stats.opened %> / <%= stats.closed %></strong></div>
+  <div class="stat"><span class="tiny muted">Note moyenne</span><strong><%= stats.avg %></strong></div>
+</div>
+
+<!-- Résultats -->
+<section class="panel log-panel">
+  <% if (!rows.length) { %>
+    <p class="muted">Aucune entrée ne correspond à cette recherche.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="logs">
+        <thead>
+          <tr><th>Date</th><th>Ticket</th><th>Action</th><th>Membre</th><th>Par</th><th>Détails</th><th></th></tr>
+        </thead>
+        <tbody>
+          <% rows.forEach(r => { %>
+            <tr>
+              <td class="nowrap tiny"><%= r.date %></td>
+              <td class="nowrap">
+                <a class="tk-num" href="<%= r.ticketLink %>" title="Tout l’historique de ce ticket">n°<%= r.number %></a>
+                <span class="tiny muted"><%= r.category %></span>
+              </td>
+              <td class="nowrap"><span class="type-tag tk-t-<%= r.type %>"><%- icon(r.t.icon) %> <%= r.t.label %></span></td>
+              <td>
+                <% if (r.owner) { %>
+                  <a class="who-cell" href="<%= r.ownerLink %>" title="Tous les tickets de ce membre">
+                    <% if (r.owner.avatar) { %><img src="<%= r.owner.avatar %>" alt=""><% } else { %><span class="ph small"><%= r.owner.name.charAt(0) %></span><% } %>
+                    <span><%= r.owner.name %></span>
+                  </a>
+                <% } %>
+              </td>
+              <td class="nowrap tiny">
+                <% if (r.actorSelf) { %>
+                  <span class="muted">Le membre</span>
+                <% } else if (r.actor) { %>
+                  <a class="who-cell staff" href="<%= r.actorLink %>" title="Tout ce qu’a fait ce membre du staff">
+                    <% if (r.actor.avatar) { %><img src="<%= r.actor.avatar %>" alt=""><% } else { %><span class="ph small"><%= r.actor.name.charAt(0) %></span><% } %>
+                    <%- icon('shield') %><span><%= r.actor.name %></span>
+                  </a>
+                <% } else { %>
+                  <span class="muted">Automatique</span>
+                <% } %>
+              </td>
+              <td class="details">
+                <% if (r.target) { %>
+                  <span class="tiny"><%- icon('arrow-right', 'tk-inline') %> <strong><%= r.target.name %></strong></span>
+                <% } %>
+                <% if (r.stars) { %><span class="sr-stars"><%= stars(r.stars) %></span><% } %>
+                <% if (r.details) { %><span class="tiny muted tk-details"><%= r.details %></span><% } %>
+              </td>
+              <td class="nowrap">
+                <% if (r.transcript) { %>
+                  <div class="row-actions">
+                    <a class="btn ghost small" href="<%= r.transcript %>" target="_blank" rel="noopener" title="Ouvrir le transcript"><%- icon('file-text') %> Voir</a>
+                    <a class="btn ghost small" href="<%= r.transcript %>?download=1" title="Télécharger le transcript" aria-label="Télécharger"><%- icon('download') %></a>
+                  </div>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <% if (prevUrl) { %><a class="btn ghost" href="<%= prevUrl %>"><%- icon('chevron-left') %> Précédent</a><% } else { %><span></span><% } %>
+      <span class="tiny muted">Page <%= page %> / <%= pages %></span>
+      <% if (nextUrl) { %><a class="btn ghost" href="<%= nextUrl %>">Suivant <%- icon('chevron-right') %></a><% } else { %><span></span><% } %>
+    </div>
+  <% } %>
+</section>
+
+<%- include('partials/guild-foot') %>

@@ -1,0 +1,210 @@
+<%- include('partials/guild-head', { title: cat ? cat.name : 'Nouvelle catégorie', guild, active }) %>
+
+<a class="crumb" href="<%= base %>"><%- icon('arrow-left') %> Tous les tickets</a>
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('ticket') %></span>
+    <h1><%= cat ? cat.name : 'Nouvelle catégorie' %></h1>
+    <p class="muted">Un type de ticket proposé sur le panneau. Le formulaire (facultatif) s'affiche avant la création du ticket ; les réponses apparaissent dans le ticket.</p>
+  </div>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+
+<div class="cols">
+  <div class="settings">
+    <form method="post" action="<%= cat ? base + '/categories/' + cat.id : base + '/categories/new' %>" id="cat-form" class="settings">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+
+      <section class="panel">
+        <header>
+          <h2>Bouton</h2>
+          <p>Ce que les membres voient sur le panneau.</p>
+        </header>
+        <div class="fields">
+          <div class="grid-2">
+            <label class="field">
+              <span class="lbl">Nom *</span>
+              <input type="text" name="name" maxlength="80" required value="<%= values.name %>" placeholder="Support">
+            </label>
+            <label class="field">
+              <span class="lbl">Emoji</span>
+              <input type="text" name="emoji" maxlength="64" value="<%= values.emoji %>" placeholder="🎫">
+              <span class="hint">Un emoji, ou un emoji du serveur au format <code>&lt;:nom:id&gt;</code>.</span>
+            </label>
+          </div>
+          <label class="field">
+            <span class="lbl">Description</span>
+            <input type="text" name="description" maxlength="100" value="<%= values.description %>" placeholder="Une question, un souci avec le serveur…">
+            <span class="hint">Affichée sous l'option, en mode menu déroulant.</span>
+          </label>
+          <div class="grid-2">
+            <label class="field">
+              <span class="lbl">Couleur du bouton</span>
+              <select name="buttonStyle">
+                <% [['primary', 'Bleu'], ['secondary', 'Gris'], ['success', 'Vert'], ['danger', 'Rouge']].forEach(([k, label]) => { %>
+                  <option value="<%= k %>" <%= values.buttonStyle === k ? 'selected' : '' %>><%= label %></option>
+                <% }) %>
+              </select>
+            </label>
+            <label class="field">
+              <span class="lbl">Ordre sur le panneau</span>
+              <input type="number" name="position" min="0" max="999" step="1" value="<%= values.position %>">
+              <span class="hint">Les plus petits nombres d'abord.</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <header>
+          <h2>Ticket créé</h2>
+          <p>Où le salon est rangé et qui est prévenu.</p>
+        </header>
+        <div class="fields">
+          <label class="field">
+            <span class="lbl">Catégorie Discord des tickets ouverts</span>
+            <select name="parentId">
+              <option value="">Celle des réglages généraux</option>
+              <% dCategories.forEach(c => { %>
+                <option value="<%= c.id %>" <%= c.id === values.parentId ? 'selected' : '' %>><%= c.name %> (<%= c.count %>/50)</option>
+              <% }) %>
+            </select>
+            <span class="hint">Laisse « Celle des réglages généraux » pour utiliser la catégorie choisie dans la page Tickets. Discord limite une catégorie à 50 salons.</span>
+          </label>
+          <div class="field">
+            <span class="lbl">Rôles mentionnés à l'ouverture</span>
+            <% if (!staffRoles.length) { %>
+              <p class="hint">Choisis d'abord les rôles du staff dans les réglages des tickets.</p>
+            <% } else { %>
+              <div class="picker small-picker">
+                <% staffRoles.forEach(r => { %>
+                  <label class="pick">
+                    <input type="checkbox" name="mentionRoleIds" value="<%= r.id %>" <%= values.mentionRoleIds.includes(r.id) ? 'checked' : '' %>>
+                    <span>@<%= r.name %></span>
+                  </label>
+                <% }) %>
+              </div>
+              <span class="hint">Aucune case cochée = tous les rôles du staff. Tous les rôles du staff ont accès au ticket dans tous les cas.</span>
+            <% } %>
+          </div>
+          <label class="field">
+            <span class="lbl">Message d'accueil</span>
+            <textarea name="welcome" rows="3" maxlength="2000" placeholder="<%= DEFAULT_WELCOME %>"><%= values.welcome %></textarea>
+            <span class="hint">Variables : <code>{user}</code> mention du membre, <code>{server}</code> nom du serveur. Vide = message par défaut.</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <header class="feeds-head">
+          <div>
+            <h2>Formulaire</h2>
+            <p>Questions posées dans une fenêtre avant la création du ticket (5 maximum : limite de Discord). Une question de type « Fichiers » laisse le membre joindre des captures : elles sont re-postées dans le ticket.</p>
+          </div>
+          <label class="toggle" title="Activer le formulaire">
+            <input type="checkbox" name="formEnabled" id="form-enabled" <%= values.formEnabled ? 'checked' : '' %>>
+            <span class="slider"></span>
+          </label>
+        </header>
+        <div id="form-body">
+          <ol class="tk-questions" id="questions">
+            <% slots.forEach(i => { const qv = values.form[i]; %>
+              <li class="tk-q" data-index="<%= i %>" data-filled="<%= qv.label || qv.placeholder ? '1' : '' %>">
+                <div class="tk-q-head">
+                  <strong>Question <%= i + 1 %></strong>
+                  <button class="btn ghost small tk-q-remove" type="button"><%- icon('x') %> Retirer</button>
+                </div>
+                <div class="grid-2">
+                  <label class="field">
+                    <span class="lbl">Intitulé</span>
+                    <input type="text" name="q<%= i %>_label" maxlength="45" value="<%= qv.label %>" placeholder="Quel est ton pseudo en jeu ?">
+                  </label>
+                  <label class="field">
+                    <span class="lbl">Texte d'exemple / aide</span>
+                    <input type="text" name="q<%= i %>_placeholder" maxlength="100" value="<%= qv.placeholder %>" placeholder="Facultatif">
+                  </label>
+                </div>
+                <div class="grid-4 tk-q-opts">
+                  <label class="field">
+                    <span class="lbl">Type</span>
+                    <select name="q<%= i %>_style" class="tk-q-style">
+                      <option value="short" <%= qv.style === 'short' ? 'selected' : '' %>>Courte</option>
+                      <option value="paragraph" <%= qv.style === 'paragraph' ? 'selected' : '' %>>Paragraphe</option>
+                      <option value="file" <%= qv.style === 'file' ? 'selected' : '' %>>Fichiers</option>
+                    </select>
+                  </label>
+                  <label class="field tk-only-text">
+                    <span class="lbl">Longueur min.</span>
+                    <input type="number" name="q<%= i %>_min" min="0" max="<%= maxAnswer %>" value="<%= qv.minLength %>" placeholder="0">
+                  </label>
+                  <label class="field tk-only-text">
+                    <span class="lbl">Longueur max.</span>
+                    <input type="number" name="q<%= i %>_max" min="1" max="<%= maxAnswer %>" value="<%= qv.maxLength %>" placeholder="auto">
+                  </label>
+                  <label class="field tk-only-file">
+                    <span class="lbl">Accepter</span>
+                    <select name="q<%= i %>_accept">
+                      <option value="images" <%= qv.accept !== 'all' ? 'selected' : '' %>>Images</option>
+                      <option value="all" <%= qv.accept === 'all' ? 'selected' : '' %>>Tout type</option>
+                    </select>
+                  </label>
+                  <label class="field tk-only-file">
+                    <span class="lbl">Fichiers max.</span>
+                    <input type="number" name="q<%= i %>_files" min="1" max="<%= maxFiles %>" value="<%= qv.maxFiles %>">
+                  </label>
+                  <label class="toggle tk-q-req">
+                    <input type="checkbox" name="q<%= i %>_required" <%= qv.required ? 'checked' : '' %>>
+                    <span class="slider"></span>
+                    <span>Obligatoire</span>
+                  </label>
+                </div>
+              </li>
+            <% }) %>
+          </ol>
+          <button class="btn ghost top-gap" type="button" id="add-question"><%- icon('plus') %> Ajouter une question</button>
+        </div>
+        <p class="hint" id="form-off-hint">Formulaire désactivé : le ticket est créé dès le clic sur le bouton.</p>
+      </section>
+
+      <div class="savebar">
+        <button class="btn primary" type="submit"><%= cat ? 'Enregistrer' : 'Créer la catégorie' %></button>
+        <a class="btn ghost" href="<%= base %>">Abandonner</a>
+        <span class="hint">Le panneau déjà publié est mis à jour automatiquement.</span>
+      </div>
+    </form>
+
+    <% if (cat) { %>
+      <section class="panel">
+        <header>
+          <h2>Supprimer la catégorie</h2>
+          <p>Elle disparaît du panneau. Les tickets déjà ouverts restent accessibles et gérables.</p>
+        </header>
+        <form method="post" action="<%= base %>/categories/<%= cat.id %>/delete" data-confirm="Supprimer cette catégorie de ticket ?">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="btn danger" type="submit">Supprimer la catégorie</button>
+        </form>
+      </section>
+    <% } %>
+  </div>
+
+  <aside class="preview-col">
+    <div class="panel">
+      <header>
+        <h2>Aperçu de la fenêtre</h2>
+        <p>Ce que voit le membre après avoir cliqué.</p>
+      </header>
+      <div class="tk-modal" id="modal-pv">
+        <div class="tk-modal-title" id="modal-title"></div>
+        <div id="modal-fields"></div>
+        <div class="tk-modal-foot"><span>Annuler</span><span class="tk-modal-send">Envoyer</span></div>
+      </div>
+      <p class="hint" id="modal-none">Pas de formulaire : le ticket s'ouvre directement.</p>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/tickets.js" defer></script>
+<%- include('partials/guild-foot') %>

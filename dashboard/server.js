@@ -25,6 +25,7 @@ const auditLog = require('../modules/auditLog');
 const shopDiscord = require('../modules/shopDiscord');
 const tempVoice = require('../modules/tempVoice');
 const staffRating = require('../modules/staffRating');
+const tickets = require('../modules/tickets');
 const { createRankCard } = require('../utils/rankCard');
 const authRouter = require('./auth');
 const { icon, LOG_TYPE_ICONS, ROLE_STYLE_ICONS } = require('./icons');
@@ -291,6 +292,9 @@ function startDashboard(client) {
     const tvCfg = tempVoice.loadConfig(guild.id);
     const tvHubs = tempVoice.countHubs(guild.id);
     const tvOpen = tempVoice.listTemps(guild.id).length;
+    const tkCfg = tickets.loadConfig(guild.id);
+    const tkStats = tickets.stats(guild.id);
+    const tkCats = tickets.countCategories(guild.id);
     const srCfg = staffRating.loadConfig(guild.id);
     const srTotals = staffRating.totals(guild.id);
 
@@ -334,6 +338,16 @@ function startDashboard(client) {
         summary: `${tvHubs} hub(s) · ${tvOpen} salon(s) ouvert(s)`,
         state: tvCfg.enabled && tvHubs > 0 ? 'on' : 'off',
         stateLabel: !tvCfg.enabled ? 'Désactivé' : tvHubs > 0 ? 'Actif' : 'Aucun hub',
+      },
+      {
+        icon: 'ticket',
+        name: 'Tickets',
+        href: `/guild/${guild.id}/tickets`,
+        summary: tkCats
+          ? `${tkCats} catégorie(s) · ${tkStats.open || 0} ticket(s) ouvert(s)${tkStats.waiting ? `, ${tkStats.waiting} en attente` : ''}`
+          : 'Aucune catégorie configurée',
+        state: tkCfg.enabled && tkCats && tkCfg.staffRoleIds.length ? 'on' : 'off',
+        stateLabel: !tkCfg.enabled ? 'Désactivé' : !tkCats ? 'Aucune catégorie' : tkCfg.staffRoleIds.length ? 'Actif' : 'Aucun rôle staff',
       },
       {
         icon: 'star',
@@ -2181,6 +2195,9 @@ function startDashboard(client) {
       .sort((a, b) => a.rawPosition - b.rawPosition || a.type - b.type)
       .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || 'hash' })),
   });
+
+  // ---------- Tickets ----------
+  require('./tickets')(app, { requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, list, SNOWFLAKE, guildView, nameOf, avatarOf, findUserIds });
 
   // ---------- Bot personnalisé ----------
   const customUrl = (guildId) => `/guild/${guildId}/custom-bot`;

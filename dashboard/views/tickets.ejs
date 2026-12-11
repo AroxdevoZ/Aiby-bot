@@ -1,0 +1,337 @@
+<%- include('partials/guild-head', { title: 'Tickets', guild, active }) %>
+<% const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n); %>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('ticket') %></span>
+    <h1>Tickets</h1>
+    <p class="muted">Les membres ouvrent un ticket depuis un panneau (boutons ou menu), remplissent le formulaire de la catégorie si tu en as créé un, et obtiennent un salon privé avec le staff. Le staff revendique, transfère ou demande de l'aide ; à la fermeture, le membre note le staff.</p>
+  </div>
+  <form method="post" action="<%= base %>/toggle" class="tv-switch" id="tk-toggle">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label class="toggle">
+      <span><%= cfg.enabled ? 'Actif' : 'Inactif' %></span>
+      <input type="checkbox" name="enabled" <%= cfg.enabled ? 'checked' : '' %>>
+      <span class="slider"></span>
+    </label>
+    <noscript><button class="btn ghost small" type="submit">Appliquer</button></noscript>
+  </form>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+<% if (missing.length) { %>
+  <div class="alert warning">
+    Il manque des permissions au bot sur ce serveur :
+    <% missing.forEach((p, i) => { %><strong><%= p.label %></strong> (<%= p.why %>)<%= i < missing.length - 1 ? ', ' : '.' %><% }) %>
+    Ajoute-les à son rôle dans les paramètres du serveur.
+  </div>
+<% } %>
+<% if (!cfg.staffRoleIds.length) { %>
+  <div class="alert warning">Aucun rôle staff n'est choisi : personne ne peut encore ouvrir de ticket. Choisis-les dans « Réglages » plus bas.</div>
+<% } %>
+
+<div class="stats">
+  <div class="stat"><span class="stat-label">Tickets ouverts</span><strong><%= stats.open %></strong></div>
+  <div class="stat"><span class="stat-label">En attente d'un staff</span><strong><%= stats.waiting %></strong></div>
+  <div class="stat"><span class="stat-label">Fermés</span><strong><%= stats.closed %></strong></div>
+  <div class="stat"><span class="stat-label">Note moyenne</span><strong><%= stats.rating %><span class="stat-total"> / 5</span></strong></div>
+</div>
+
+<div class="cols">
+  <div class="settings">
+
+    <!-- Catégories -->
+    <% if (categories.length < max) { %>
+      <a class="panel tv-new" href="<%= base %>/categories/new">
+        <span><strong>Nouvelle catégorie</strong><span class="muted tiny">Un type de ticket : « Support », « Signalement », « Partenariat »…</span></span>
+        <%- icon('plus') %>
+      </a>
+    <% } %>
+
+    <section class="panel">
+      <header class="feeds-head">
+        <div>
+          <h2>Catégories de tickets</h2>
+          <p>Chaque catégorie devient un bouton (ou une option du menu) sur le panneau. Clique pour régler son formulaire et la catégorie Discord où ranger ses tickets.</p>
+        </div>
+        <span class="tv-count"><strong><%= categories.length %></strong> / <%= max %></span>
+      </header>
+      <% if (!categories.length) { %>
+        <p class="muted">Aucune catégorie pour le moment. Crée la première avec « Nouvelle catégorie ».</p>
+      <% } else { %>
+        <ul class="feeds">
+          <% categories.forEach(c => { %>
+            <li class="feed-row">
+              <span class="f-icon tk-emoji"><%= c.emoji && !c.emoji.startsWith('<') ? c.emoji : '🎫' %></span>
+              <a class="f-main" href="<%= base %>/categories/<%= c.id %>">
+                <strong><%= c.name %></strong>
+                <span class="f-meta">
+                  <%- icon('folder') %><%= c.parentName || 'Sans catégorie Discord (en haut du serveur)' %>
+                  <span class="sep-dot"></span><%= c.formEnabled ? `Formulaire : ${c.form.length} question(s)` : 'Sans formulaire' %>
+                </span>
+                <% if (c.parentMissing) { %><span class="tiny warn-text"><%- icon('alert') %> La catégorie Discord a été supprimée : les tickets seront créés hors catégorie.</span><% } %>
+              </a>
+              <div class="f-actions">
+                <a class="btn ghost" href="<%= base %>/categories/<%= c.id %>">Modifier</a>
+              </div>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </section>
+
+    <!-- Panneau -->
+    <form method="post" action="<%= base %>/panel" class="panel" id="panneau">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <header>
+        <h2>Panneau d'ouverture</h2>
+        <p>Le message sur lequel les membres cliquent pour ouvrir un ticket.
+          <% if (panel.published) { %>Publié dans <strong>#<%= panel.channelName %></strong> · <a class="link" href="<%= panel.url %>" target="_blank" rel="noopener">voir sur Discord</a>.<% } else { %>Pas encore publié.<% } %>
+        </p>
+      </header>
+      <div class="fields">
+        <div class="field">
+          <span class="lbl">Présentation des catégories</span>
+          <div class="choices">
+            <label class="choice">
+              <input type="radio" name="style" value="buttons" <%= cfg.panel.style !== 'select' ? 'checked' : '' %>>
+              <span class="c-icon"><%- icon('pointer') %></span>
+              <strong>Un bouton par catégorie</strong>
+              <span class="hint">Idéal jusqu'à 5-10 catégories.</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="style" value="select" <%= cfg.panel.style === 'select' ? 'checked' : '' %>>
+              <span class="c-icon"><%- icon('list') %></span>
+              <strong>Menu déroulant</strong>
+              <span class="hint">Plus compact, affiche aussi la description.</span>
+            </label>
+          </div>
+        </div>
+        <label class="field">
+          <span class="lbl">Salon du panneau</span>
+          <select name="channelId">
+            <option value="">— Choisir un salon —</option>
+            <% channels.forEach(c => { %>
+              <option value="<%= c.id %>" <%= c.id === cfg.panel.channelId ? 'selected' : '' %>>#<%= c.name %></option>
+            <% }) %>
+          </select>
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Titre</span>
+            <input type="text" name="title" maxlength="256" value="<%= cfg.panel.title %>">
+          </label>
+          <label class="field">
+            <span class="lbl">Couleur</span>
+            <input type="color" name="color" value="<%= cfg.panel.color %>">
+          </label>
+        </div>
+        <label class="field">
+          <span class="lbl">Description</span>
+          <textarea name="description" rows="4" maxlength="4000"><%= cfg.panel.description %></textarea>
+        </label>
+        <label class="field" id="placeholder-field">
+          <span class="lbl">Texte du menu déroulant</span>
+          <input type="text" name="placeholder" maxlength="150" value="<%= cfg.panel.placeholder %>">
+        </label>
+        <div class="actions">
+          <button class="btn primary" type="submit" name="action" value="publish"><%= panel.published ? 'Enregistrer et republier' : 'Publier sur Discord' %></button>
+          <button class="btn ghost" type="submit" name="action" value="save">Enregistrer sans publier</button>
+        </div>
+      </div>
+    </form>
+    <% if (panel.published) { %>
+      <form method="post" action="<%= base %>/panel/remove" data-confirm="Retirer le panneau de Discord ?" class="tk-remove">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn danger small" type="submit"><%- icon('trash') %> Retirer le panneau de Discord</button>
+      </form>
+    <% } %>
+
+    <!-- Réglages -->
+    <form method="post" action="<%= base %>/settings" class="settings" id="reglages">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+
+      <section class="panel">
+        <header>
+          <h2>Rôles du staff</h2>
+          <p>Ils voient tous les tickets, sont mentionnés à l'ouverture et peuvent les revendiquer. Pour « Demander de l'aide », les <strong>supérieurs</strong> sont les rôles staff placés plus haut dans la liste des rôles de Discord.</p>
+        </header>
+        <div class="fields">
+          <div class="picker-tools"><input type="text" class="picker-filter" data-target="roles-picker" placeholder="Rechercher un rôle…"></div>
+          <div class="picker" id="roles-picker">
+            <% roles.forEach(r => { %>
+              <label class="pick">
+                <input type="checkbox" name="staffRoleIds" value="<%= r.id %>" <%= cfg.staffRoleIds.includes(r.id) ? 'checked' : '' %>>
+                <span>@<%= r.name %></span>
+              </label>
+            <% }) %>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <header>
+          <h2>Salons</h2>
+          <p>Où ranger les tickets ouverts et fermés, et où envoyer les logs et les transcripts.</p>
+        </header>
+        <div class="fields">
+          <div class="grid-2">
+            <label class="field">
+              <span class="lbl">Catégorie des tickets ouverts</span>
+              <select name="openCategoryId">
+                <option value="">Aucune (en haut du serveur)</option>
+                <% dCategories.forEach(c => { %>
+                  <option value="<%= c.id %>" <%= c.id === cfg.openCategoryId ? 'selected' : '' %>><%= c.name %> (<%= c.count %>/50)</option>
+                <% }) %>
+              </select>
+              <span class="hint">Par défaut pour toutes les catégories de ticket. Une catégorie de ticket peut en choisir une autre dans sa page.</span>
+            </label>
+            <label class="field">
+              <span class="lbl">Catégorie des tickets fermés</span>
+              <select name="closedCategoryId">
+                <option value="">Ne pas déplacer</option>
+                <% dCategories.forEach(c => { %>
+                  <option value="<%= c.id %>" <%= c.id === cfg.closedCategoryId ? 'selected' : '' %>><%= c.name %> (<%= c.count %>/50)</option>
+                <% }) %>
+              </select>
+              <span class="hint">Le membre n'y a plus accès ; le staff peut réouvrir, faire un transcript ou supprimer.</span>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span class="lbl">Salon des logs</span>
+              <select name="logChannelId">
+                <option value="">Aucun</option>
+                <% channels.forEach(c => { %>
+                  <option value="<%= c.id %>" <%= c.id === cfg.logChannelId ? 'selected' : '' %>>#<%= c.name %></option>
+                <% }) %>
+              </select>
+              <span class="hint">Ouvertures, fermetures (avec la note), transferts, réouvertures, suppressions.</span>
+            </label>
+            <label class="field">
+              <span class="lbl">Salon des transcripts</span>
+              <select name="transcriptChannelId">
+                <option value="">Même salon que les logs</option>
+                <% channels.forEach(c => { %>
+                  <option value="<%= c.id %>" <%= c.id === cfg.transcriptChannelId ? 'selected' : '' %>>#<%= c.name %></option>
+                <% }) %>
+              </select>
+              <span class="hint">Reçoit le fichier de chaque transcript (bouton « Transcript » et avant une suppression).</span>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span class="lbl">Nom des salons</span>
+              <input type="text" name="nameTemplate" maxlength="90" value="<%= cfg.nameTemplate %>" placeholder="<%= DEFAULT_TEMPLATE %>">
+              <span class="hint"><code>{number}</code> numéro, <code>{username}</code>, <code>{displayname}</code>, <code>{category}</code>.</span>
+            </label>
+            <label class="field">
+              <span class="lbl">Tickets ouverts par membre</span>
+              <input type="number" name="maxOpenPerUser" min="1" max="10" step="1" value="<%= cfg.maxOpenPerUser %>">
+              <span class="hint">Dans une même catégorie.</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <header>
+          <h2>Fonctionnement</h2>
+        </header>
+        <div class="fields">
+          <label class="toggle">
+            <input type="checkbox" name="claimLock" <%= cfg.claimLock ? 'checked' : '' %>>
+            <span class="slider"></span>
+            <span>Une fois revendiqué, les autres membres du staff voient le ticket mais <strong>n'y écrivent plus</strong> <span class="hint">(les administrateurs gardent tous les droits)</span></span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" name="rating" <%= cfg.rating ? 'checked' : '' %>>
+            <span class="slider"></span>
+            <span>Demander au membre de noter le staff avant la fermeture <span class="hint">(note de 1 à 5 + commentaire facultatif, visible dans « Notes du staff »)</span></span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" name="transcriptOnDelete" <%= cfg.transcriptOnDelete ? 'checked' : '' %>>
+            <span class="slider"></span>
+            <span>Envoyer automatiquement un transcript dans le salon des transcripts avant de supprimer un ticket</span>
+          </label>
+        </div>
+      </section>
+
+      <div class="savebar">
+        <button class="btn primary" type="submit">Enregistrer</button>
+        <span class="hint">Pense à enregistrer pour appliquer les changements au serveur.</span>
+      </div>
+    </form>
+
+    <!-- Derniers tickets -->
+    <section class="panel" id="historique">
+      <header class="feeds-head">
+        <div>
+          <h2>Derniers tickets</h2>
+          <p>Les 30 plus récents. Clique sur un salon pour l'ouvrir dans Discord, ou sur « Historique » pour tout ce qui s'y est passé.</p>
+        </div>
+        <a class="btn ghost small" href="<%= base %>/logs"><%- icon('file-text') %> Tous les logs</a>
+      </header>
+      <div class="chips tk-filters">
+        <% [['all', 'Tous'], ['open', 'Ouverts'], ['closed', 'Fermés'], ['deleted', 'Supprimés']].forEach(([k, label]) => { %>
+          <a class="btn small <%= filter === k ? 'primary' : 'ghost' %>" href="<%= base %>?filter=<%= k %>#historique"><%= label %></a>
+        <% }) %>
+      </div>
+      <% if (!tickets.length) { %>
+        <p class="muted top-gap">Aucun ticket ici.</p>
+      <% } else { %>
+        <ul class="feeds top-gap">
+          <% tickets.forEach(t => { %>
+            <li class="feed-row">
+              <% if (t.owner.avatar) { %><img class="tk-avatar" src="<%= t.owner.avatar %>" alt=""><% } else { %><span class="f-icon"><%- icon('ticket') %></span><% } %>
+              <div class="f-main">
+                <strong>n°<%= t.number %> · <%= t.category %></strong>
+                <span class="f-meta">
+                  <%= t.owner.name %><span class="sep-dot"></span><%= t.date %>
+                  <span class="sep-dot"></span><%= t.claimer ? `Staff : ${t.claimer}` : 'Non revendiqué' %>
+                  <% if (t.stars) { %><span class="sep-dot"></span><span class="sr-stars"><%= stars(t.stars) %></span><% } %>
+                </span>
+              </div>
+              <span class="badge <%= t.status.cls %>"><%= t.status.label %></span>
+              <div class="f-actions">
+                <a class="btn ghost small" href="<%= base %>/logs?ticket=<%= Number(t.number) %>"><%- icon('file-text') %> Historique</a>
+                <% if (t.url) { %><a class="btn ghost small" href="<%= t.url %>" target="_blank" rel="noopener"><%- icon('external') %> #<%= t.channel || 'salon' %></a><% } %>
+              </div>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </section>
+  </div>
+
+  <aside class="preview-col">
+    <div class="panel">
+      <header>
+        <h2>Aperçu du panneau</h2>
+        <p>Approximation du rendu sur Discord.</p>
+      </header>
+      <div class="discord-msg" id="tk-pv" data-cats="<%= JSON.stringify(previewCats) %>">
+        <div class="who">Aiby <span class="tag">APP</span></div>
+        <div class="embed" id="pv-embed">
+          <div class="embed-title" id="pv-title"></div>
+          <div class="embed-desc" id="pv-desc"></div>
+        </div>
+        <div class="pv-select" id="pv-select" hidden><span id="pv-select-text"></span><span>▾</span></div>
+        <div class="chips" id="pv-buttons" hidden></div>
+        <p class="tiny muted" id="pv-empty" hidden>Aucune catégorie : crée-en une pour voir les boutons.</p>
+      </div>
+      <% if (staffOrder.length) { %>
+        <h3 class="sub"><%- icon('shield') %> Hiérarchie du staff</h3>
+        <p class="hint">Du plus haut au plus bas, d'après l'ordre des rôles sur Discord. Un membre qui demande de l'aide appelle les rôles au-dessus du sien.</p>
+        <ol class="tk-hierarchy">
+          <% staffOrder.forEach(r => { %><li>@<%= r.name %></li><% }) %>
+        </ol>
+      <% } %>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/tickets.js" defer></script>
+<%- include('partials/guild-foot') %>

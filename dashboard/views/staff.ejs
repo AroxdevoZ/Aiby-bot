@@ -124,11 +124,7 @@
             <span class="slider"></span>
             <span>Autoriser un commentaire avec la note</span>
           </label>
-          <label class="toggle">
-            <input type="checkbox" name="ticketEnabled" <%= cfg.ticket.enabled ? 'checked' : '' %>>
-            <span class="slider"></span>
-            <span>Demander une note à la fermeture d'un ticket <span class="hint">(en MP au membre qui a ouvert le ticket)</span></span>
-          </label>
+          <p class="hint">La note demandée à la fermeture d'un ticket se règle dans la page <a class="link" href="/guild/<%= guild.id %>/tickets#reglages">Tickets</a>. Ces notes apparaissent ici avec la mention « ticket ».</p>
         </div>
       </section>
 

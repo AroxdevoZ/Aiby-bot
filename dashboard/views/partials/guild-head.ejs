@@ -13,6 +13,7 @@
     { label: 'Essentiels', links: [
       { key: 'roles', href: `/guild/${gid}/roles`, icon: 'list-checks', text: 'Rôles réaction' },
       { key: 'tempvoice', href: `/guild/${gid}/temp-voice`, icon: 'volume', text: 'Salons temporaires' },
+      { key: 'tickets', href: `/guild/${gid}/tickets`, icon: 'ticket', text: 'Tickets' },
       { key: 'staff', href: `/guild/${gid}/staff`, icon: 'star', text: 'Notes du staff' },
     ] },
     { label: 'Engagement', links: [
@@ -35,6 +36,7 @@
     { label: 'Logs', links: [
       { key: 'auditlogs', href: `/guild/${gid}/audit`, icon: 'shield', text: 'Serveur' },
       { key: 'ecologs', href: `/guild/${gid}/economy/logs`, icon: 'file-text', text: 'Coins' },
+      { key: 'ticketlogs', href: `/guild/${gid}/tickets/logs`, icon: 'ticket', text: 'Tickets' },
     ] },
   ];
   const currentGroup = navGroups.find((g) => g.links.some((l) => l.key === active));
