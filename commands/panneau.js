@@ -33,11 +33,12 @@ module.exports = {
         .addStringOption((o) =>
           o
             .setName('mode')
-            .setDescription('Plusieurs rôles possibles ou un seul à la fois')
+            .setDescription('Plusieurs rôles, un seul à la fois, ou retrait du rôle')
             .setRequired(true)
             .addChoices(
               { name: 'Plusieurs rôles possibles', value: 'multiple' },
-              { name: 'Un seul rôle à la fois', value: 'unique' }
+              { name: 'Un seul rôle à la fois', value: 'unique' },
+              { name: 'Retirer le rôle (réagir = retrait)', value: 'remove' }
             )
         )
         .addStringOption((o) =>
@@ -113,7 +114,7 @@ module.exports = {
       const lines = panels.map((p) => {
         const n = rr.getItems(p.id).length;
         const where = p.channel_id ? `publié dans <#${p.channel_id}>` : 'non publié';
-        const mode = p.mode === 'unique' ? 'choix unique' : 'choix multiple';
+        const mode = { unique: 'choix unique', remove: 'retrait du rôle' }[p.mode] || 'choix multiple';
         return `• **${p.name}** : ${mode}, ${n} rôle(s), ${where}`;
       });
       return reply(lines.join('\n'));

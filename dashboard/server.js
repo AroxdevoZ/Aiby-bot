@@ -607,7 +607,7 @@ function startDashboard(client) {
         title: p.title,
         style: rr.STYLES[p.style] || { label: p.style, icon: '❔' },
         styleKey: p.style,
-        mode: p.mode === 'unique' ? 'Choix unique' : 'Choix multiple',
+        mode: { unique: 'Choix unique', remove: 'Retrait du rôle' }[p.mode] || 'Choix multiple',
         count: rr.getItems(p.id).length,
         published: Boolean(p.message_id),
         channelName: ch ? ch.name : null,
@@ -637,7 +637,7 @@ function startDashboard(client) {
     if (!PANEL_NAME_RE.test(name)) return fail('Nom invalide : lettres, chiffres, espaces, - et _ (32 max).');
     if (!title || title.length > 100) return fail('Le titre doit faire entre 1 et 100 caractères.');
     if (!rr.STYLES[style]) return fail('Style invalide.');
-    if (!['multiple', 'unique'].includes(mode)) return fail('Mode invalide.');
+    if (!rr.MODES[mode]) return fail('Mode invalide.');
     if (rr.listPanels(guild.id).length >= rr.MAX_PANELS) return fail(`Limite de ${rr.MAX_PANELS} panneaux atteinte.`);
     if (rr.getPanel(guild.id, name)) return fail('Un panneau porte déjà ce nom.');
 
@@ -718,7 +718,7 @@ function startDashboard(client) {
       if (!title || title.length > 100) return fail('Le titre doit faire entre 1 et 100 caractères.');
       if (description.length > 2000) return fail('La description est limitée à 2000 caractères.');
       if (!rr.STYLES[style]) return fail('Style invalide.');
-      if (!['multiple', 'unique'].includes(mode)) return fail('Mode invalide.');
+      if (!rr.MODES[mode]) return fail('Mode invalide.');
       if (color && !HEX_RE.test(color)) return fail('Couleur invalide.');
       if (placeholder.length > 100) return fail('Le texte du menu est limité à 100 caractères.');
 
@@ -746,8 +746,8 @@ function startDashboard(client) {
       }
 
       const allOn = Boolean(panel.all_enabled);
-      if (allOn && mode === 'unique') {
-        return fail('« Tous les rôles » n’est pas compatible avec le mode « Un seul rôle à la fois » : désactive-le d’abord.');
+      if (allOn && mode !== 'multiple') {
+        return fail('« Tous les rôles » n’est compatible qu’avec le mode « Plusieurs rôles possibles » : désactive-le d’abord.');
       }
       const total = items.length + (allOn ? 1 : 0);
       if (total > rr.STYLES[style].max) {
@@ -843,7 +843,7 @@ function startDashboard(client) {
 
       if (emoji && !rr.isValidEmoji(emoji)) return fail('Emoji invalide : un emoji classique ou un emoji personnalisé <:nom:id>.');
       if (enabled) {
-        if (panel.mode === 'unique') return fail('Indisponible en mode « Un seul rôle à la fois ».');
+        if (panel.mode !== 'multiple') return fail('Disponible uniquement en mode « Plusieurs rôles possibles ».');
         if (items.length < 2) return fail('Ajoute au moins 2 rôles au panneau avant d’activer « Tous les rôles ».');
         if (items.length + 1 > rr.STYLES[panel.style].max) return fail('La limite du style est atteinte : il n’y a plus de place pour cette entrée.');
         if (panel.style === 'reactions' && !emoji) return fail('En mode réactions, l’emoji est obligatoire.');

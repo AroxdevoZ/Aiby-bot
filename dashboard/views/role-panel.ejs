@@ -50,6 +50,7 @@
             <select name="mode">
               <option value="multiple" <%= panel.mode === 'multiple' ? 'selected' : '' %>>Plusieurs rôles possibles</option>
               <option value="unique" <%= panel.mode === 'unique' ? 'selected' : '' %>>Un seul rôle à la fois</option>
+              <option value="remove" <%= panel.mode === 'remove' ? 'selected' : '' %>>Retirer le rôle (réagir = retrait)</option>
             </select>
           </label>
         </div>
@@ -172,8 +173,8 @@
         <h2>Entrée « Tous les rôles »</h2>
         <p>Ajoute une entrée spéciale qui donne tous les rôles du panneau en un seul clic, et les retire tous si le membre les possède déjà.</p>
       </header>
-      <% if (panel.mode === 'unique') { %>
-        <p class="hint">Indisponible en mode « Un seul rôle à la fois ».</p>
+      <% if (panel.mode !== 'multiple') { %>
+        <p class="hint">Disponible uniquement en mode « Plusieurs rôles possibles ».</p>
       <% } %>
       <form method="post" action="<%= base %>/<%= panel.id %>/all" class="fields">
         <input type="hidden" name="_csrf" value="<%= csrf %>">

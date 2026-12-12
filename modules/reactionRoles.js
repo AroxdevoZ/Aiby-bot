@@ -132,7 +132,13 @@ function moveItem(panelId, roleId, dir) {
 }
 
 // Les rôles du panneau + l'entrée « Tous les rôles » si elle est activée
-const allIsActive = (panel) => Boolean(panel.all_enabled) && panel.mode !== 'unique';
+// Modes : 'multiple' (plusieurs rôles), 'unique' (un seul à la fois), 'remove' (réagir / cliquer retire le rôle)
+const MODES = {
+  multiple: 'Plusieurs rôles possibles',
+  unique: 'Un seul rôle à la fois',
+  remove: 'Retirer le rôle (réagir = retrait)',
+};
+const allIsActive = (panel) => Boolean(panel.all_enabled) && panel.mode === 'multiple';
 function getEntries(panel) {
   const entries = getItems(panel.id);
   if (allIsActive(panel)) {
@@ -390,7 +396,15 @@ async function handleChoice(interaction, expectedStyle, selectedIds, panelId) {
   const toRemove = [];
   const refused = [];
 
-  if (allIsActive(panel) && selectedIds.includes(ALL_ID)) {
+  if (panel.mode === 'remove') {
+    // Mode retrait : on retire seulement les rôles choisis que le membre possède
+    for (const roleId of selectedIds.filter((id) => allowedIds.has(id))) {
+      const role = guild.roles.cache.get(roleId);
+      if (!role || !member.roles.cache.has(roleId)) continue;
+      if (checkRoleAssignable(guild, role)) refused.push(role);
+      else toRemove.push(role);
+    }
+  } else if (allIsActive(panel) && selectedIds.includes(ALL_ID)) {
     // « Tous les rôles » : on donne ce qui manque, ou on retire tout si le membre a déjà tout
     const assignable = [];
     for (const id of allowedIds) {
@@ -530,6 +544,17 @@ async function handleReaction(reaction, user, added) {
     const role = guild.roles.cache.get(item.role_id);
     if (!role) return;
 
+    // Mode retrait : réagir retire le rôle, enlever sa réaction ne fait rien
+    if (panel.mode === 'remove') {
+      if (!added) return;
+      if (member.roles.cache.has(role.id) && !checkRoleAssignable(guild, role)) {
+        await member.roles.remove(role, 'Rôles par réaction (retrait)');
+      }
+      // On enlève la réaction du membre pour garder le message propre (nécessite « Gérer les messages »)
+      await reaction.users.remove(user.id).catch(() => {});
+      return;
+    }
+
     if (added) {
       if (checkRoleAssignable(guild, role)) return;
       const toRemove = [];
@@ -556,6 +581,7 @@ async function handleReaction(reaction, user, added) {
 
 module.exports = {
   STYLES,
+  MODES,
   ALL_ID,
   MAX_PANELS,
   MAX_ITEMS,
