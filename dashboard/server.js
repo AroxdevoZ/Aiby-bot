@@ -26,6 +26,7 @@ const shopDiscord = require('../modules/shopDiscord');
 const tempVoice = require('../modules/tempVoice');
 const staffRating = require('../modules/staffRating');
 const tickets = require('../modules/tickets');
+const polls = require('../modules/polls');
 const { createRankCard } = require('../utils/rankCard');
 const authRouter = require('./auth');
 const { icon, LOG_TYPE_ICONS, ROLE_STYLE_ICONS } = require('./icons');
@@ -297,6 +298,8 @@ function startDashboard(client) {
     const tkCats = tickets.countCategories(guild.id);
     const srCfg = staffRating.loadConfig(guild.id);
     const srTotals = staffRating.totals(guild.id);
+    const pollCfg = polls.loadConfig(guild.id);
+    const pollTotals = polls.totals(guild.id);
 
     const modules = [
       {
@@ -358,6 +361,16 @@ function startDashboard(client) {
           : 'Aucune note pour le moment',
         state: srCfg.enabled && srCfg.staffRoleIds.length ? 'on' : 'off',
         stateLabel: !srCfg.enabled ? 'Désactivé' : srCfg.staffRoleIds.length ? 'Actif' : 'Aucun rôle staff',
+      },
+      {
+        icon: 'chart',
+        name: 'Sondages',
+        href: `/guild/${guild.id}/polls`,
+        summary: pollTotals.polls
+          ? `${pollTotals.polls} sondage(s) · ${pollTotals.open} en cours`
+          : 'Aucun sondage pour le moment',
+        state: pollCfg.enabled ? 'on' : 'off',
+        stateLabel: pollCfg.enabled ? 'Actif' : 'Désactivé',
       },
       {
         icon: 'trending-up',
@@ -2195,6 +2208,9 @@ function startDashboard(client) {
       .sort((a, b) => a.rawPosition - b.rawPosition || a.type - b.type)
       .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || 'hash' })),
   });
+
+  // ---------- Sondages ----------
+  require('./polls')(app, { requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, list, SNOWFLAKE, guildView, nameOf, avatarOf, findUserIds });
 
   // ---------- Tickets ----------
   require('./tickets')(app, { requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, list, SNOWFLAKE, guildView, nameOf, avatarOf, findUserIds });

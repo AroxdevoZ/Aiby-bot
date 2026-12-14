@@ -15,6 +15,7 @@
       { key: 'tempvoice', href: `/guild/${gid}/temp-voice`, icon: 'volume', text: 'Salons temporaires' },
       { key: 'tickets', href: `/guild/${gid}/tickets`, icon: 'ticket', text: 'Tickets' },
       { key: 'staff', href: `/guild/${gid}/staff`, icon: 'star', text: 'Notes du staff' },
+      { key: 'polls', href: `/guild/${gid}/polls`, icon: 'chart', text: 'Sondages' },
     ] },
     { label: 'Engagement', links: [
       { key: 'levels', href: `/guild/${gid}/levels`, icon: 'trending-up', text: 'Niveaux' },
@@ -37,6 +38,7 @@
       { key: 'auditlogs', href: `/guild/${gid}/audit`, icon: 'shield', text: 'Serveur' },
       { key: 'ecologs', href: `/guild/${gid}/economy/logs`, icon: 'file-text', text: 'Coins' },
       { key: 'ticketlogs', href: `/guild/${gid}/tickets/logs`, icon: 'ticket', text: 'Tickets' },
+      { key: 'polllogs', href: `/guild/${gid}/polls/logs`, icon: 'chart', text: 'Sondages' },
     ] },
   ];
   const currentGroup = navGroups.find((g) => g.links.some((l) => l.key === active));

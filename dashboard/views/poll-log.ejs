@@ -1,0 +1,85 @@
+<%- include('partials/guild-head', { title: 'Logs des sondages', guild, active }) %>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('chart') %></span>
+    <h1><%= p.question %></h1>
+    <p class="muted">Sondage #<%= p.id %> · <a class="link" href="<%= logsUrl %>">← Tous les sondages</a></p>
+  </div>
+  <span class="badge <%= p.ended ? 'off' : 'on' %>"><%= p.ended ? 'Terminé' : 'En cours' %></span>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+<% if (voterNote) { %>
+  <div class="alert info-soft">
+    <% if (voterNote.picks.length) { %>
+      « <%= voterNote.who %> » a voté : <strong><%= voterNote.picks.join(', ') %></strong>
+    <% } else { %>
+      « <%= voterNote.who %> » n'a pas (ou plus) de vote dans ce sondage.
+    <% } %>
+  </div>
+<% } %>
+
+<div class="log-stats">
+  <div class="stat"><span class="tiny muted">Participants</span><strong><%= p.voters %></strong></div>
+  <div class="stat"><span class="tiny muted">Votes</span><strong><%= p.votes %></strong></div>
+  <div class="stat"><span class="tiny muted">Réponses</span><strong><%= p.options.length %></strong></div>
+  <div class="stat"><span class="tiny muted">Mode</span><strong class="stat-text"><%= p.multiple ? 'Choix multiple' : 'Choix unique' %></strong></div>
+</div>
+
+<section class="panel">
+  <header>
+    <h2>Informations</h2>
+  </header>
+  <dl class="poll-info">
+    <div>
+      <dt>Créé par</dt>
+      <dd>
+        <span class="who-cell">
+          <% if (p.author.avatar) { %><img src="<%= p.author.avatar %>" alt=""><% } else { %><span class="ph small"><%= p.author.name.charAt(0) %></span><% } %>
+          <span><%= p.author.name %></span>
+        </span>
+      </dd>
+    </div>
+    <div><dt>Créé le</dt><dd><%= p.created %></dd></div>
+    <div><dt>Salon</dt><dd><%= p.channel ? '#' + p.channel : 'Introuvable' %></dd></div>
+    <% if (p.ended) { %>
+      <div><dt>Terminé le</dt><dd><%= p.closed || '—' %><%= p.closedBy ? ` par ${p.closedBy.name}` : ' (automatique)' %></dd></div>
+    <% } else { %>
+      <div><dt>Fin</dt><dd><%= [p.endsAt && `le ${p.endsAt}`, p.maxVoters && `à ${p.maxVoters} participant(s)`].filter(Boolean).join(' ou ') || 'À la clôture manuelle' %></dd></div>
+    <% } %>
+  </dl>
+  <div class="row-actions poll-info-actions">
+    <% if (p.url) { %><a class="btn ghost small" href="<%= p.url %>" target="_blank" rel="noopener"><%- icon('external') %> Voir sur Discord</a><% } %>
+    <a class="btn ghost small" href="<%= p.csvUrl %>"><%- icon('download') %> Exporter les votes (CSV)</a>
+  </div>
+</section>
+
+<section class="panel">
+  <header>
+    <h2>Réponses</h2>
+    <p>Clique sur une réponse pour voir les membres qui l'ont choisie.</p>
+  </header>
+  <ul class="poll-results">
+    <% p.options.forEach(o => { %>
+      <li>
+        <a class="poll-result <%= o.winner ? 'winner' : '' %>" href="<%= o.url %>">
+          <span class="poll-result-top">
+            <span class="poll-log-name">
+              <% if (o.emoji.img) { %><img class="poll-emo" src="<%= o.emoji.img %>" alt=":<%= o.emoji.name %>:"><% } else { %><span class="poll-emo"><%= o.emoji.text %></span><% } %>
+              <strong><%= o.text %></strong><% if (o.winner) { %> <span title="<%= p.ended ? 'Gagnant' : 'En tête' %>"><%= p.ended ? '🏆' : '⭐' %></span><% } %>
+            </span>
+            <span class="poll-log-num"><strong><%= o.pctText %></strong> <span class="muted">· <%= o.count %> vote(s)</span></span>
+            <span class="poll-result-go"><%= o.count ? 'Voir les votants' : 'Aucun votant' %> <%- icon('chevron-right') %></span>
+          </span>
+          <span class="poll-bar"><span data-pct="<%= o.pct %>"></span></span>
+        </a>
+      </li>
+    <% }) %>
+  </ul>
+</section>
+
+<script src="/static/polls.js" defer></script>
+<%- include('partials/guild-foot') %>

@@ -4,6 +4,7 @@ const { handleShopInteraction } = require('../modules/shopDiscord');
 const pets = require('../modules/pets/interactions');
 const staffRating = require('../modules/staffRating');
 const tickets = require('../modules/tickets');
+const polls = require('../modules/polls');
 
 module.exports = {
   name: Events.InteractionCreate,
@@ -44,6 +45,12 @@ module.exports = {
       // Notes du staff : étoiles et commentaire après un ticket « srate:… »
       if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith('srate:')) {
         await staffRating.handleComponent(interaction);
+        return;
+      }
+
+      // Sondages : votes, « Mes votes » et clôture « poll:… »
+      if (interaction.isButton() && interaction.customId.startsWith('poll:')) {
+        await polls.handleComponent(interaction);
         return;
       }
 

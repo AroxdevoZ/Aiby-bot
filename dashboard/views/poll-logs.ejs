@@ -1,0 +1,98 @@
+<%- include('partials/guild-head', { title: 'Logs des sondages', guild, active }) %>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('chart') %></span>
+    <h1>Logs des sondages</h1>
+    <p class="muted">Chaque sondage avec qui a voté pour quelle réponse. Les votes affichés sont ceux en cours : un membre qui change ou retire son vote apparaît à sa nouvelle place. <a class="link" href="<%= settingsUrl %>">Réglages des sondages</a></p>
+  </div>
+  <a class="btn primary" href="<%= settingsUrl %>/new"><%- icon('plus') %> Créer un sondage</a>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+
+<!-- Recherche -->
+<form method="get" action="<%= base %>" class="panel settings log-search">
+  <div class="search-grid">
+    <label class="field">
+      <span class="lbl">Question</span>
+      <input type="text" name="q" value="<%= form.q %>" placeholder="Un mot de la question">
+    </label>
+    <label class="field">
+      <span class="lbl">Créé par</span>
+      <input type="text" name="author" value="<%= form.author %>" placeholder="Pseudo, mention ou ID">
+    </label>
+    <label class="field">
+      <span class="lbl">A voté</span>
+      <input type="text" name="voter" value="<%= form.voter %>" placeholder="Pseudo, mention ou ID">
+    </label>
+    <label class="field">
+      <span class="lbl">Statut</span>
+      <select name="status">
+        <option value="all" <%= form.status === 'all' ? 'selected' : '' %>>Tous</option>
+        <option value="open" <%= form.status === 'open' ? 'selected' : '' %>>En cours</option>
+        <option value="ended" <%= form.status === 'ended' ? 'selected' : '' %>>Terminés</option>
+      </select>
+    </label>
+  </div>
+  <div class="actions">
+    <button class="btn primary" type="submit"><%- icon('search') %> Rechercher</button>
+    <% if (filtered) { %><a class="btn ghost" href="<%= base %>">Effacer les filtres</a><% } %>
+    <span class="hint">Avec « A voté », seuls les sondages où ce membre a voté sont listés. Clique sur un sondage pour voir ses réponses.</span>
+  </div>
+</form>
+
+<div class="log-stats">
+  <div class="stat"><span class="tiny muted">Résultats</span><strong><%= total %></strong></div>
+  <div class="stat"><span class="tiny muted">Sondages créés</span><strong><%= totals.polls %></strong></div>
+  <div class="stat"><span class="tiny muted">En cours</span><strong><%= totals.open %></strong></div>
+  <div class="stat"><span class="tiny muted">Participations</span><strong><%= totals.participations %></strong></div>
+</div>
+
+<section class="panel log-panel">
+  <% if (!rows.length) { %>
+    <p class="muted"><%= filtered ? 'Aucun sondage ne correspond à cette recherche.' : 'Aucun sondage pour le moment. Crée-en un avec le bouton « Créer un sondage ».' %></p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="logs poll-table">
+        <thead>
+          <tr><th>Sondage</th><th>Date</th><th>Statut</th><th>Créé par</th><th>Participants</th><th>En tête</th></tr>
+        </thead>
+        <tbody>
+          <% rows.forEach(r => { %>
+            <tr class="poll-row" data-href="<%= r.url %>">
+              <td class="poll-q">
+                <a href="<%= r.url %>"><%= r.question %></a>
+                <span class="tiny muted">#<%= r.id %><%= r.channel ? ` · #${r.channel}` : '' %> · <%= r.multiple ? 'Choix multiple' : 'Choix unique' %> · <%= r.options %> réponses</span>
+              </td>
+              <td class="nowrap tiny"><%= r.created %></td>
+              <td class="nowrap"><span class="badge <%= r.ended ? 'off' : 'on' %>"><%= r.ended ? 'Terminé' : 'En cours' %></span></td>
+              <td>
+                <span class="who-cell">
+                  <% if (r.author.avatar) { %><img src="<%= r.author.avatar %>" alt=""><% } else { %><span class="ph small"><%= r.author.name.charAt(0) %></span><% } %>
+                  <span><%= r.author.name %></span>
+                </span>
+              </td>
+              <td class="nowrap"><strong><%= r.voters %></strong> <span class="tiny muted">· <%= r.votes %> vote(s)</span></td>
+              <td class="poll-lead">
+                <% if (r.leader) { %><span><%= r.ended ? '🏆 ' : '' %><%= r.leader %></span> <span class="tiny muted"><%= r.leaderPct %></span><% } else { %><span class="tiny muted">Aucun vote</span><% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+  <% if (rows.length) { %>
+  <div class="pager">
+    <% if (prevUrl) { %><a class="btn ghost" href="<%= prevUrl %>"><%- icon('chevron-left') %> Précédent</a><% } else { %><span></span><% } %>
+    <span class="tiny muted">Page <%= page %> / <%= pages %></span>
+    <% if (nextUrl) { %><a class="btn ghost" href="<%= nextUrl %>">Suivant <%- icon('chevron-right') %></a><% } else { %><span></span><% } %>
+  </div>
+<% } %>
+</section>
+
+<script src="/static/polls.js" defer></script>
+<%- include('partials/guild-foot') %>

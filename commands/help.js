@@ -14,7 +14,7 @@ const COLOR = 0x8b4fd0;
 
 // Catégories affichées dans l'ordre. Les commandes « voice-… » vont dans « Salons vocaux ».
 const CATEGORIES = [
-  { id: 'general', label: '✨ Général', commands: ['help', 'ping', 'recherche'] },
+  { id: 'general', label: '✨ Général', commands: ['help', 'ping', 'recherche', 'sondage', 'sondage-fin'] },
   { id: 'levels', label: '📈 Niveaux & XP', commands: ['rang', 'classement', 'xp'] },
   { id: 'economy', label: '💰 Économie', commands: ['solde', 'boutique', 'coins'] },
   { id: 'pets', label: '🐾 Pets', commands: ['pet', 'admin'] },
@@ -29,6 +29,8 @@ const DETAILS = {
   help: 'Affiche la liste des commandes que tu peux utiliser. Choisis une commande dans l’option `commande` pour voir sa fiche détaillée.',
   ping: 'Vérifie que le bot est en ligne et affiche sa latence avec Discord.',
   recherche: 'Cherche un anime ou un manga sur le Bureau des Otakus et affiche sa fiche. Tu peux limiter la recherche aux animes ou aux mangas, et afficher le résultat pour toi seul avec `prive`.',
+  sondage: 'Crée un sondage dans le salon. Choisis le `mode` : choix unique (une seule réponse par membre) ou choix multiple. Écris les `reponses` séparées par « ; » (2 à 20) ; sans réponses, le sondage est en Oui / Non. Les pourcentages (sur l’ensemble des votes) se mettent à jour à chaque vote. Re-clique sur une réponse pour retirer ton vote. Le sondage se ferme tout seul après la `duree` choisie et/ou quand le nombre de `participants` est atteint ; sinon l’auteur ou un modérateur le clôture avec le bouton 🏁 ou `/sondage-fin`.',
+  'sondage-fin': 'Termine un sondage ouvert du salon actuel : choisis-le dans la liste. Réservé à l’auteur du sondage et aux modérateurs. Les résultats sont annoncés dans le salon.',
   rang: 'Affiche la carte de niveau d’un membre : niveau, XP actuelle, XP nécessaire pour le niveau suivant et place dans le classement. On gagne de l’XP en discutant et en vocal.',
   classement: 'Affiche le classement des membres qui ont le plus d’XP sur le serveur, page par page.',
   xp: 'Réservé au staff. Donne, retire ou fixe l’XP et le niveau d’un membre, ou remet son XP à zéro.',

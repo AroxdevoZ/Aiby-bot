@@ -1,0 +1,66 @@
+<%- include('partials/guild-head', { title: 'Logs des sondages', guild, active }) %>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon">
+      <% if (option.emoji.img) { %><img class="poll-emo" src="<%= option.emoji.img %>" alt=":<%= option.emoji.name %>:"><% } else { %><span class="poll-emo"><%= option.emoji.text %></span><% } %>
+    </span>
+    <h1><%= option.text %></h1>
+    <p class="muted">Réponse <%= option.n %> du sondage « <a class="link" href="<%= pollUrl %>"><%= question %></a> » · <strong><%= option.count %></strong> vote(s) · <%= option.pctText %></p>
+  </div>
+  <a class="btn ghost" href="<%= pollUrl %>"><%- icon('chevron-left') %> Retour au sondage</a>
+</div>
+
+<!-- Autres réponses -->
+<nav class="poll-option-tabs" aria-label="Réponses du sondage">
+  <% others.forEach(o => { %>
+    <a class="chip-link <%= o.current ? 'on' : '' %>" href="<%= o.url %>"><%= o.text %> <span class="tiny muted">(<%= o.count %>)</span></a>
+  <% }) %>
+</nav>
+
+<form method="get" action="<%= here %>" class="panel settings log-search">
+  <div class="search-grid">
+    <label class="field">
+      <span class="lbl">Rechercher un membre</span>
+      <input type="text" name="q" value="<%= form.q %>" placeholder="Pseudo ou ID">
+    </label>
+    <label class="field">
+      <span class="lbl">Trier par</span>
+      <select name="sort">
+        <option value="recent" <%= form.sort === 'recent' ? 'selected' : '' %>>Votes les plus récents</option>
+        <option value="old" <%= form.sort === 'old' ? 'selected' : '' %>>Votes les plus anciens</option>
+        <option value="name" <%= form.sort === 'name' ? 'selected' : '' %>>Pseudo (A → Z)</option>
+      </select>
+    </label>
+  </div>
+  <div class="actions">
+    <button class="btn primary" type="submit"><%- icon('search') %> Rechercher</button>
+    <% if (form.q) { %><a class="btn ghost" href="<%= here %>">Effacer</a><% } %>
+    <span class="hint"><%= total %> membre(s)<%= form.q ? ' trouvé(s)' : '' %></span>
+  </div>
+</form>
+
+<section class="panel log-panel">
+  <% if (!voters.length) { %>
+    <p class="muted"><%= form.q ? 'Aucun membre ne correspond à cette recherche.' : 'Personne n’a choisi cette réponse.' %></p>
+  <% } else { %>
+    <ul class="voter-list">
+      <% voters.forEach(v => { %>
+        <li>
+          <span class="who-cell">
+            <% if (v.avatar) { %><img src="<%= v.avatar %>" alt=""><% } else { %><span class="ph small"><%= v.name.charAt(0) %></span><% } %>
+            <span><%= v.name %></span>
+          </span>
+          <span class="tiny muted"><%= v.date ? `A voté le ${v.date}` : '' %></span>
+        </li>
+      <% }) %>
+    </ul>
+    <div class="pager">
+      <% if (prevUrl) { %><a class="btn ghost" href="<%= prevUrl %>"><%- icon('chevron-left') %> Précédent</a><% } else { %><span></span><% } %>
+      <span class="tiny muted">Page <%= page %> / <%= pages %></span>
+      <% if (nextUrl) { %><a class="btn ghost" href="<%= nextUrl %>">Suivant <%- icon('chevron-right') %></a><% } else { %><span></span><% } %>
+    </div>
+  <% } %>
+</section>
+
+<%- include('partials/guild-foot') %>

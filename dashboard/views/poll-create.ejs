@@ -1,0 +1,199 @@
+<%- include('partials/guild-head', { title: editing ? 'Configurer le sondage' : 'Créer un sondage', guild, active }) %>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon(editing ? 'chart' : 'plus') %></span>
+    <h1><%= editing ? 'Configurer le sondage' : 'Créer un sondage' %></h1>
+    <% if (editing) { %>
+    <p class="muted">Modifie la question, les réponses, leurs emojis ou les règles : le message sur Discord est mis à jour dès que tu enregistres. <a class="link" href="<%= base %>">← Retour aux sondages</a></p>
+    <% } else { %>
+    <p class="muted">Écris la question et les réponses, choisis un emoji pour chacune, puis Aiby publie le sondage dans le salon choisi. L'apparence (couleur, textes) vient des <a class="link" href="<%= base %>">réglages des sondages</a>.</p>
+    <% } %>
+  </div>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+<% if (!editing && !channels.length) { %>
+  <div class="alert warning">Aiby ne peut écrire dans aucun salon textuel : donne-lui les permissions « Voir le salon », « Envoyer des messages » et « Intégrer des liens ».</div>
+<% } %>
+
+<div class="cols">
+  <form method="post" action="<%= action %>" class="settings" id="poll-create"
+        data-default-emojis="<%= JSON.stringify(defaultEmojis) %>" data-max="<%= maxOptions %>">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+
+    <!-- Question -->
+    <section class="panel">
+      <header>
+        <h2>Question</h2>
+        <p><%= editing ? 'Le sondage publié et sa question.' : 'Le salon où le sondage sera publié et la question posée.' %></p>
+      </header>
+      <div class="fields">
+        <% if (editing) { %>
+          <div class="poll-edit-meta">
+            <span>Salon : <strong><%= poll.channel ? '#' + poll.channel : 'introuvable' %></strong></span>
+            <span>Créé par <strong><%= poll.author %></strong> le <%= poll.created %></span>
+            <span><strong><%= poll.voters %></strong> participant(s) · <strong><%= poll.votes %></strong> vote(s)</span>
+            <% if (poll.url) { %><a class="link" href="<%= poll.url %>" target="_blank" rel="noopener">Voir sur Discord</a><% } %>
+          </div>
+        <% } else { %>
+        <label class="field">
+          <span class="lbl">Salon</span>
+          <select name="channelId" required>
+            <option value="">— Choisir un salon —</option>
+            <% channelGroups.forEach(g => { %>
+              <optgroup label="<%= g.category || 'Sans catégorie' %>">
+                <% g.channels.forEach(c => { %>
+                  <option value="<%= c.id %>" <%= c.id === values.channelId ? 'selected' : '' %>>#<%= c.name %></option>
+                <% }) %>
+              </optgroup>
+            <% }) %>
+          </select>
+        </label>
+        <% } %>
+        <label class="field">
+          <span class="lbl">Question</span>
+          <input type="text" name="question" maxlength="<%= maxQuestion %>" value="<%= values.question %>" placeholder="Ex. : Quel anime t'a le plus marqué en 2026 ?" required>
+        </label>
+      </div>
+    </section>
+
+    <!-- Réponses -->
+    <section class="panel">
+      <header>
+        <h2>Réponses</h2>
+        <p>De 2 à <%= maxOptions %> réponses. Clique sur l'emoji d'une réponse, puis choisis-en un autre dans la liste.<% if (editing) { %> Renommer une réponse garde ses votes ; supprimer une réponse supprime ses votes.<% } %></p>
+      </header>
+      <div class="fields">
+        <ol class="poll-answers" id="answers">
+          <% values.answers.forEach((a, i) => { %>
+            <li class="poll-answer <%= a.id !== '' && a.id !== undefined ? 'has-id' : '' %>" data-votes="<%= a.votes || 0 %>">
+              <span class="poll-answer-num"><%= i + 1 %></span>
+              <input type="hidden" name="answerId" value="<%= a.id || '' %>">
+              <button type="button" class="poll-answer-emoji" title="Changer l'emoji">
+                <% if (a.view.img) { %><img src="<%= a.view.img %>" alt=":<%= a.view.name %>:"><% } else { %><span><%= a.view.text %></span><% } %>
+              </button>
+              <input type="hidden" name="answerEmoji" value="<%= a.emoji %>">
+              <input type="text" name="answer" maxlength="<%= maxOption %>" value="<%= a.text %>" placeholder="Réponse <%= i + 1 %>">
+              <% if (a.id !== '' && a.id !== undefined) { %><span class="poll-answer-votes"><%= a.votes || 0 %> vote(s)</span><% } %>
+              <button type="button" class="btn ghost small poll-answer-remove" title="Supprimer la réponse" aria-label="Supprimer la réponse"><%- icon('x') %></button>
+            </li>
+          <% }) %>
+        </ol>
+        <div class="poll-answers-tools">
+          <button type="button" class="btn ghost" id="add-answer"><%- icon('plus') %> Ajouter une réponse</button>
+          <button type="button" class="btn ghost" id="yes-no">Oui / Non</button>
+          <span class="hint" id="answers-count"></span>
+        </div>
+        <%- include('partials/emoji-picker', { serverEmojis }) %>
+      </div>
+    </section>
+
+    <!-- Règles -->
+    <section class="panel">
+      <header>
+        <h2>Règles</h2>
+        <p>Comment les membres votent et quand le sondage se termine. Sans durée ni nombre de participants, il reste ouvert jusqu'à ce que tu le clôtures.</p>
+      </header>
+      <div class="fields">
+        <div class="choices">
+          <label class="choice">
+            <input type="radio" name="mode" value="unique" <%= values.mode !== 'multiple' ? 'checked' : '' %>>
+            <strong>🔘 Choix unique</strong>
+            <span class="tiny muted">Une seule réponse par membre.</span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="mode" value="multiple" <%= values.mode === 'multiple' ? 'checked' : '' %>>
+            <strong>☑️ Choix multiple</strong>
+            <span class="tiny muted">Chaque membre peut cocher plusieurs réponses.</span>
+          </label>
+        </div>
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Se termine après <% if (editing) { %><span class="hint">(à partir de maintenant)</span><% } %></span>
+            <select name="duration">
+              <% if (editing && poll.endsAt) { %><option value="keep" data-label="le <%= poll.endsAt %>" <%= values.duration === 'keep' ? 'selected' : '' %>>Garder la fin actuelle (<%= poll.endsAt %>)</option><% } %>
+              <option value="" <%= values.duration === '' ? 'selected' : '' %>>Pas de durée</option>
+              <% durations.forEach(d => { %>
+                <option value="<%= d.value %>" <%= String(d.value) === String(values.duration) ? 'selected' : '' %>><%= d.name %></option>
+              <% }) %>
+            </select>
+          </label>
+          <label class="field">
+            <span class="lbl">Ou quand ce nombre a voté <span class="hint">(facultatif)</span></span>
+            <input type="number" name="participants" min="1" max="<%= maxVoters %>" step="1" value="<%= values.participants %>" placeholder="Ex. : 50">
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <div class="savebar">
+      <% if (editing) { %>
+        <button class="btn primary" type="submit"><%- icon('check') %> Enregistrer les modifications</button>
+        <span class="hint">Le message sur Discord est mis à jour tout de suite.</span>
+      <% } else { %>
+        <button class="btn primary" type="submit" <%= channels.length ? '' : 'disabled' %>><%- icon('megaphone') %> Publier le sondage</button>
+        <span class="hint">Tu en seras l'auteur : tu pourras le clôturer avec le bouton 🏁 sur Discord.</span>
+      <% } %>
+    </div>
+  </form>
+
+  <aside class="preview-col">
+    <% if (editing) { %>
+      <div class="panel">
+        <header>
+          <h2>Actions</h2>
+          <p>Clôturer annonce les résultats sur Discord. Supprimer efface le message et tous les votes.</p>
+        </header>
+        <div class="poll-danger">
+          <form method="post" action="<%= poll.closeUrl %>" data-confirm="Clôturer ce sondage maintenant ? Les résultats seront annoncés sur Discord.">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="btn ghost" type="submit">🏁 Clôturer maintenant</button>
+          </form>
+          <form method="post" action="<%= poll.deleteUrl %>" data-confirm="Supprimer ce sondage ? Le message sur Discord et tous les votes seront effacés définitivement.">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <button class="btn danger" type="submit"><%- icon('trash') %> Supprimer</button>
+          </form>
+          <a class="link tiny" href="<%= poll.logsUrl %>">Voir qui a voté quoi →</a>
+        </div>
+      </div>
+    <% } %>
+    <div class="panel">
+      <header>
+        <h2>Aperçu</h2>
+        <p>Approximation du rendu sur Discord<%= editing ? ', sans les votes' : ', avant le premier vote' %>.</p>
+      </header>
+      <div class="discord-msg" id="pc-pv" data-cfg="<%= JSON.stringify(preview) %>" data-user="<%= user ? user.name : 'Membre' %>" data-server="<%= guild.name %>">
+        <div class="who"><%= botName %> <span class="tag">APP</span></div>
+        <div class="content-line" id="pc-content" hidden></div>
+        <div class="embed" id="pc-embed">
+          <div class="embed-author" id="pc-author"></div>
+          <div class="embed-title" id="pc-title"></div>
+          <div class="poll-pv-question" id="pc-question" hidden></div>
+          <div class="poll-pv-options" id="pc-options"></div>
+          <div class="embed-desc poll-pv-status" id="pc-status"></div>
+          <div class="embed-foot" id="pc-foot"></div>
+        </div>
+        <div class="chips" id="pc-buttons"></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<template id="answer-template">
+  <li class="poll-answer">
+    <span class="poll-answer-num"></span>
+    <input type="hidden" name="answerId" value="">
+    <button type="button" class="poll-answer-emoji" title="Changer l'emoji"><span></span></button>
+    <input type="hidden" name="answerEmoji" value="">
+    <input type="text" name="answer" maxlength="<%= maxOption %>" value="">
+    <button type="button" class="btn ghost small poll-answer-remove" title="Supprimer la réponse" aria-label="Supprimer la réponse"><%- icon('x') %></button>
+  </li>
+</template>
+
+<script src="/static/emoji-data.js" defer></script>
+<script src="/static/emoji-picker.js" defer></script>
+<script src="/static/poll-create.js" defer></script>
+<%- include('partials/guild-foot') %>

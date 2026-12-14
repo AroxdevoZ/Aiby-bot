@@ -1,0 +1,22 @@
+<%# Sélecteur d'emojis : emojis du serveur + emojis Unicode (public/emoji-data.js, public/emoji-picker.js) %>
+<div class="emoji-picker" data-emoji-picker>
+  <div class="emoji-picker-top">
+    <input type="text" data-ep="search" placeholder="Rechercher un emoji (pizza, coeur, chat, japon…)" autocomplete="off">
+  </div>
+  <div class="emoji-tabs" data-ep="tabs" role="tablist">
+    <% if (serverEmojis.length) { %><button type="button" class="emoji-tab" data-cat="server" title="Emojis du serveur"><img src="<%= serverEmojis[0].img %>" alt="" width="18" height="18"></button><% } %>
+  </div>
+  <div class="emoji-grid" data-ep="grid">
+    <% if (serverEmojis.length) { %>
+      <div class="emoji-section" data-cat="server">
+        <span class="emoji-section-title">Emojis du serveur</span>
+        <div class="emoji-items">
+          <% serverEmojis.forEach(e => { %>
+            <button type="button" class="emoji-pick" data-raw="<%= e.raw %>" data-search="<%= e.name.toLowerCase() %> serveur" title=":<%= e.name %>:"><img src="<%= e.img %>" alt=":<%= e.name %>:" width="24" height="24" loading="lazy"></button>
+          <% }) %>
+        </div>
+      </div>
+    <% } %>
+  </div>
+  <p class="tiny muted emoji-empty" data-ep="empty" hidden>Aucun emoji ne correspond à cette recherche.</p>
+</div>

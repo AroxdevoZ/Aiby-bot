@@ -1,0 +1,263 @@
+<%- include('partials/guild-head', { title: 'Sondages', guild, active }) %>
+<% const varsHint = '<code>{question}</code> <code>{author}</code> <code>{server}</code> <code>{participants}</code> <code>{votes}</code>'; %>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('chart') %></span>
+    <h1>Sondages</h1>
+    <p class="muted">Permets à tes membres de créer des sondages et d'y voter : choix unique ou multiple, de 2 à 20 réponses, pourcentages en direct. Tous les votes sont visibles dans les <a class="link" href="<%= logsUrl %>">logs des sondages</a>.</p>
+  </div>
+  <div class="head-actions">
+  <a class="btn primary" href="<%= newUrl %>"><%- icon('plus') %> Créer un sondage</a>
+  <form method="post" action="<%= base %>/toggle" class="tv-switch" id="poll-toggle">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label class="toggle">
+      <span><%= cfg.enabled ? 'Actif' : 'Inactif' %></span>
+      <input type="checkbox" name="enabled" <%= cfg.enabled ? 'checked' : '' %>>
+      <span class="slider"></span>
+    </label>
+    <noscript><button class="btn ghost small" type="submit">Appliquer</button></noscript>
+  </form>
+  </div>
+</div>
+
+<% if (flash) { %>
+  <div class="alert <%= flash.type %>"><%= flash.text %></div>
+<% } %>
+<div class="alert info-soft">Cette page règle l'<strong>apparence commune</strong> à tous les sondages. Pour écrire une question et ses réponses, utilise <a class="link" href="<%= newUrl %>">Créer un sondage</a> ou la commande <code>/sondage</code> sur Discord.</div>
+<% if (cfg.message.title && !cfg.message.title.includes('{question}')) { %>
+  <div class="alert warning">Le titre des sondages ne contient pas <code>{question}</code> : tous les sondages auront le titre « <%= cfg.message.title %> ». Mets <code>📊 {question}</code> pour afficher la question de chaque sondage.</div>
+<% } %>
+<% if (!cfg.enabled) { %>
+  <div class="alert warning">Le module est désactivé : <code>/sondage</code> et <code>/sondage-fin</code> ne répondent plus. Les sondages déjà publiés restent ouverts au vote.</div>
+<% } %>
+
+<section class="poll-open">
+  <div class="poll-open-head">
+    <h2>Sondages en cours <span class="badge on"><%= openPolls.length %></span></h2>
+    <a class="link tiny" href="<%= logsUrl %>">Voir tous les sondages et leurs votes →</a>
+  </div>
+  <% if (!openPolls.length) { %>
+    <div class="panel"><p class="muted">Aucun sondage en cours. Crée-en un avec le bouton « Créer un sondage » en haut à droite.</p></div>
+  <% } else { %>
+  <div class="grid panels-grid">
+    <% openPolls.forEach(p => { %>
+      <a class="card module link" href="<%= p.url %>">
+        <div class="icon"><%- icon('chart') %></div>
+        <h3><%= p.question %></h3>
+        <p class="muted"><%= p.leader ? `En tête : ${p.leader} (${p.leaderPct})` : 'Pas encore de vote' %></p>
+        <p class="tiny muted"><%= p.multiple ? 'Choix multiple' : 'Choix unique' %> · <%= p.options %> réponses · <%= p.voters %> participant(s)</p>
+        <% if (p.endsAt || p.maxVoters) { %>
+          <p class="tiny muted">Fin <%= [p.endsAt && `le ${p.endsAt}`, p.maxVoters && `à ${p.maxVoters} participant(s)`].filter(Boolean).join(' ou ') %></p>
+        <% } %>
+        <span class="badge on"><%= p.channel ? 'En cours dans #' + p.channel : 'En cours' %></span>
+        <span class="go">Configurer <%- icon('arrow-right') %></span>
+      </a>
+    <% }) %>
+  </div>
+  <% } %>
+</section>
+
+<div class="stats">
+  <div class="stat"><span class="stat-label">Sondages créés</span><strong><%= Number(totals.polls).toLocaleString('fr-FR') %></strong></div>
+  <div class="stat"><span class="stat-label">En cours</span><strong><%= totals.open %></strong></div>
+  <div class="stat"><span class="stat-label">Participations</span><strong><%= Number(totals.participations).toLocaleString('fr-FR') %></strong></div>
+</div>
+
+<div class="cols">
+  <form method="post" action="<%= base %>" class="settings" id="poll-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+
+    <!-- Commandes -->
+    <section class="panel">
+      <header>
+        <h2>Commandes</h2>
+        <p>Une commande désactivée répond qu'elle n'est pas disponible et disparaît de <code>/help</code>.</p>
+      </header>
+      <ul class="poll-cmds">
+        <% commands.forEach(c => { %>
+          <li class="poll-cmd">
+            <div>
+              <strong>/<%= c.name %></strong>
+              <span class="tiny muted"><%= c.description %></span>
+            </div>
+            <label class="toggle" aria-label="Activer /<%= c.name %>">
+              <input type="checkbox" name="cmd_<%= c.name %>" <%= c.on ? 'checked' : '' %>>
+              <span class="slider"></span>
+            </label>
+          </li>
+        <% }) %>
+      </ul>
+      <p class="hint">Pour limiter qui peut <em>créer</em> des sondages, règle la commande dans Discord : Paramètres du serveur → Intégrations → Aiby.</p>
+    </section>
+
+    <!-- Rôles -->
+    <section class="panel" id="roles">
+      <header>
+        <h2>Permissions des rôles</h2>
+        <p>Optionnel. Personnalise qui peut voter aux sondages ; par défaut, tout le monde peut voter.</p>
+      </header>
+      <div class="fields">
+        <div class="choices">
+          <label class="choice">
+            <input type="radio" name="roleMode" value="allow" <%= cfg.roleMode === 'allow' ? 'checked' : '' %>>
+            <strong>Rôles autorisés à voter</strong>
+            <span class="tiny muted">Seuls les membres avec un de ces rôles votent.</span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="roleMode" value="deny" <%= cfg.roleMode === 'deny' ? 'checked' : '' %>>
+            <strong>Rôles interdits de vote</strong>
+            <span class="tiny muted">Les membres avec un de ces rôles ne votent pas.</span>
+          </label>
+        </div>
+        <div class="picker-tools"><input type="text" class="picker-filter" data-target="roles-picker" placeholder="Rechercher un rôle…"></div>
+        <div class="picker" id="roles-picker">
+          <% roles.forEach(r => { %>
+            <label class="pick">
+              <input type="checkbox" name="roleIds" value="<%= r.id %>" <%= cfg.roleIds.includes(r.id) ? 'checked' : '' %>>
+              <span class="pick-name"><span class="role-dot" data-color="<%= r.color || '' %>"></span>@<%= r.name %></span>
+            </label>
+          <% }) %>
+        </div>
+        <p class="hint">Aucun rôle coché = tout le monde peut voter.</p>
+      </div>
+    </section>
+
+    <!-- Message des sondages -->
+    <section class="panel" id="message">
+      <header>
+        <h2>Message des sondages</h2>
+        <p>Optionnel. Personnalise l'apparence de tes sondages et les emojis des boutons de vote. Variables : <%- varsHint %>.</p>
+      </header>
+      <div class="fields">
+        <label class="field">
+          <span class="lbl">Texte au-dessus du sondage <span class="hint">(facultatif, les mentions ne notifient personne)</span></span>
+          <textarea name="msgContent" rows="2" maxlength="<%= limits.content %>" data-pv="poll-content"><%= cfg.message.content %></textarea>
+        </label>
+        <label class="field">
+          <span class="lbl">Titre <span class="hint">(<code>{question}</code> = la question de chaque sondage ; vide = pas de titre)</span></span>
+          <input type="text" name="msgTitle" maxlength="<%= limits.title %>" value="<%= cfg.message.title %>">
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span class="lbl">Couleur</span>
+            <span class="swatch"><input type="color" name="msgColor" value="<%= cfg.message.color %>"><code class="hex"><%= cfg.message.color %></code></span>
+          </label>
+          <label class="field">
+            <span class="lbl">Texte du pied <span class="hint">(ajouté après le mode et les votes)</span></span>
+            <input type="text" name="msgFooter" maxlength="<%= limits.footer %>" value="<%= cfg.message.footer %>">
+          </label>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" name="msgShowAuthor" <%= cfg.message.showAuthor ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Afficher l'auteur du sondage</span>
+        </label>
+
+        <div class="field">
+          <div class="field-head">
+            <span class="lbl">Emojis par défaut <span class="hint">(utilisés par /sondage ; sur le dashboard, chaque sondage peut avoir les siens)</span></span>
+            <button type="button" class="btn ghost small" id="emoji-reset"><%- icon('reset') %> Par défaut</button>
+          </div>
+          <div class="poll-emojis">
+            <% emojis.forEach((e, i) => { %>
+              <label class="poll-emoji" title="Réponse <%= i + 1 %>">
+                <span class="tiny muted"><%= i + 1 %></span>
+                <input type="text" name="emoji<%= i %>" value="<%= e.raw %>" maxlength="64" data-default="<%= defaultEmojis[i] %>" autocomplete="off">
+              </label>
+            <% }) %>
+          </div>
+          <span class="hint">Clique sur une case, puis choisis un emoji dans la liste : la case suivante est sélectionnée automatiquement. Tu peux aussi coller un emoji directement dans une case.</span>
+
+          <%- include('partials/emoji-picker', { serverEmojis }) %>
+        </div>
+      </div>
+    </section>
+
+    <!-- Message de résultats -->
+    <section class="panel" id="resultats">
+      <header>
+        <h2>Message de résultats</h2>
+        <p>Optionnel. Envoyé en réponse au sondage quand il se termine. Variables : <%- varsHint %> <code>{winner}</code>.</p>
+      </header>
+      <div class="fields">
+        <label class="toggle">
+          <input type="checkbox" name="resEnabled" <%= cfg.results.enabled ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Annoncer les résultats à la fin du sondage</span>
+        </label>
+        <label class="field">
+          <span class="lbl">Texte au-dessus des résultats <span class="hint">(facultatif)</span></span>
+          <textarea name="resContent" rows="2" maxlength="<%= limits.content %>"><%= cfg.results.content %></textarea>
+        </label>
+        <label class="field">
+          <span class="lbl">Titre <span class="hint">(vide = pas de titre)</span></span>
+          <input type="text" name="resTitle" maxlength="<%= limits.title %>" value="<%= cfg.results.title %>">
+        </label>
+        <label class="field">
+          <span class="lbl">Texte avant les résultats <span class="hint">(facultatif)</span></span>
+          <textarea name="resDescription" rows="3" maxlength="<%= limits.description %>"><%= cfg.results.description %></textarea>
+        </label>
+        <label class="field">
+          <span class="lbl">Couleur</span>
+          <span class="swatch"><input type="color" name="resColor" value="<%= cfg.results.color %>"><code class="hex"><%= cfg.results.color %></code></span>
+        </label>
+      </div>
+    </section>
+
+    <div class="savebar">
+      <button class="btn primary" type="submit">Enregistrer</button>
+      <span class="hint">Les sondages déjà publiés prennent la nouvelle apparence au prochain vote.</span>
+    </div>
+  </form>
+
+  <aside class="preview-col">
+    <div class="panel">
+      <header>
+        <h2>Aperçu</h2>
+        <p>Approximation du rendu sur Discord, avec un exemple de sondage.</p>
+      </header>
+      <div class="poll-pv-tabs" role="tablist">
+        <button type="button" class="chip-link on" data-tab="poll">Sondage</button>
+        <button type="button" class="chip-link" data-tab="results">Résultats</button>
+      </div>
+
+      <div class="discord-msg" id="pv-poll" data-tab-panel="poll"
+           data-bot="<%= botName %>" data-server="<%= guild.name %>" data-user="<%= user ? user.name : 'Membre' %>">
+        <div class="who"><%= botName %> <span class="tag">APP</span></div>
+        <div class="content-line" id="pv-poll-content" hidden></div>
+        <div class="embed" id="pv-poll-embed">
+          <div class="embed-author" id="pv-poll-author"></div>
+          <div class="embed-title" id="pv-poll-title"></div>
+          <div class="poll-pv-question" id="pv-poll-question" hidden></div>
+          <div class="poll-pv-options" id="pv-poll-options"></div>
+          <div class="embed-desc poll-pv-status">⏳ Se termine dans 2 heures</div>
+          <div class="embed-foot" id="pv-poll-foot"></div>
+        </div>
+        <div class="chips" id="pv-poll-buttons"></div>
+      </div>
+
+      <div class="discord-msg" id="pv-res" data-tab-panel="results" hidden>
+        <div class="who"><%= botName %> <span class="tag">APP</span></div>
+        <div class="content-line" id="pv-res-content" hidden></div>
+        <div class="embed" id="pv-res-embed">
+          <div class="embed-title" id="pv-res-title"></div>
+          <div class="poll-pv-question" id="pv-res-question" hidden></div>
+          <div class="embed-desc" id="pv-res-desc"></div>
+          <div class="poll-pv-options" id="pv-res-lines"></div>
+          <div class="poll-pv-fields">
+            <div><strong>Total</strong><span>10 votes · 8 participants</span></div>
+            <div><strong>Terminé</strong><span>Après 2 h</span></div>
+            <div><strong>Mode</strong><span>🔘 Choix unique</span></div>
+          </div>
+        </div>
+        <p class="tiny muted" id="pv-res-off" hidden>Le message de résultats est désactivé : seul le sondage est mis à jour à la fin.</p>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/emoji-data.js" defer></script>
+<script src="/static/emoji-picker.js" defer></script>
+<script src="/static/polls.js" defer></script>
+<%- include('partials/guild-foot') %>
