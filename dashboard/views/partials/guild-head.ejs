@@ -37,6 +37,7 @@
     ] },
     { label: 'Logs', links: [
       { key: 'auditlogs', href: `/guild/${gid}/audit`, icon: 'shield', text: 'Serveur' },
+      { key: 'modlogs', href: `/guild/${gid}/moderation/history`, icon: 'gavel', text: 'Modération' },
       { key: 'ecologs', href: `/guild/${gid}/economy/logs`, icon: 'file-text', text: 'Coins' },
       { key: 'ticketlogs', href: `/guild/${gid}/tickets/logs`, icon: 'ticket', text: 'Tickets' },
       { key: 'polllogs', href: `/guild/${gid}/polls/logs`, icon: 'chart', text: 'Sondages' },
@@ -67,8 +68,19 @@
 
     <nav>
       <% navGroups.forEach(g => { %>
+        <%
+          // Pilotage reste toujours ouvert ; la catégorie de la page affichée s'ouvre d'office
+          const slug = g.label.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase();
+          const open = g === currentGroup || !navClosed.includes(slug);
+        %>
+        <% if (slug === 'pilotage') { %>
         <div class="nav-group">
           <span class="nav-label"><%= g.label %></span>
+        <% } else { %>
+        <details class="nav-group" data-group="<%= slug %>" <%= open ? 'open' : '' %>>
+          <summary class="nav-label"><%= g.label %><%- icon('chevron-down') %></summary>
+        <% } %>
+          <div class="nav-links">
           <% g.links.forEach(l => { %>
             <% if (l.soon) { %>
               <span class="nav-link soon"><%- icon(l.icon) %><span><%= l.text %></span><em>Bientôt</em></span>
@@ -76,7 +88,8 @@
               <a class="nav-link <%= active === l.key ? 'on' : '' %>" href="<%= l.href %>"><%- icon(l.icon) %><span><%= l.text %></span></a>
             <% } %>
           <% }) %>
-        </div>
+          </div>
+        <%- slug === 'pilotage' ? '</div>' : '</details>' %>
       <% }) %>
     </nav>
   </aside>

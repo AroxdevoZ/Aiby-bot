@@ -5,6 +5,7 @@
 const { db } = require('../../database');
 const { loadConfig, handles, isImmune, formatDuration, AUTO_ACTIONS } = require('./config');
 const logs = require('./logs');
+const journal = require('./journal');
 
 const MAX_TIMEOUT_S = 27 * 86400;  // un jour de marge sous la limite de Discord
 const RENEW_BEFORE_S = 86400;
@@ -91,6 +92,7 @@ async function ban(guild, user, { moderator, reason = null, duration = null, del
   if (duration) stmts.set.run(guild.id, user.id, 'ban', now() + duration, null);
   else forget(guild.id, user.id, 'ban');
   forget(guild.id, user.id, 'mute');
+  journal.record(guild, 'ban', { userId: user.id, moderatorId: moderator.id, reason, duration });
   await logs.mod(guild, 'mod_ban', { color: 'danger', title: duration ? 'Ban temporaire' : 'Ban', user, fields: fields(user.id, moderator, reason, [['Durée', duration && formatDuration(duration), true]]) });
   return { ok: true };
 }
@@ -103,6 +105,7 @@ async function unban(guild, user, { moderator, reason = null }) {
     return { ok: false, reason: explain(err) };
   }
   forget(guild.id, user.id, 'ban');
+  journal.record(guild, 'unban', { userId: user.id, moderatorId: moderator.id, reason });
   await logs.mod(guild, 'mod_unban', { color: 'ok', title: 'Débannissement', user, fields: fields(user.id, moderator, reason) });
   return { ok: true };
 }
@@ -115,6 +118,7 @@ async function kick(guild, member, { moderator, reason = null }) {
   } catch (err) {
     return { ok: false, reason: explain(err) };
   }
+  journal.record(guild, 'kick', { userId: member.id, moderatorId: moderator.id, reason });
   await logs.mod(guild, 'mod_kick', { color: 'danger', title: 'Membre expulsé', user: member.user, fields: fields(member.id, moderator, reason) });
   return { ok: true };
 }
@@ -134,6 +138,7 @@ async function mute(guild, member, { moderator, reason = null, duration = null }
     return { ok: false, reason: explain(err) };
   }
   await dm(guild, loadConfig(guild.id), member.user, `🔇 Tu as été rendu muet sur **${guild.name}**${duration ? ` pendant ${formatDuration(duration)}` : ''}.`, reason);
+  journal.record(guild, 'mute', { userId: member.id, moderatorId: moderator.id, reason, duration });
   await logs.mod(guild, 'mod_mute', {
     color: 'warn', title: 'Membre rendu muet', user: member.user,
     fields: fields(member.id, moderator, reason, [['Durée', duration ? formatDuration(duration) : 'Jusqu’au /unmute', true]]),
@@ -152,6 +157,7 @@ async function unmute(guild, member, { moderator, reason = null }) {
     return { ok: false, reason: explain(err) };
   }
   forget(guild.id, member.id, 'mute');
+  journal.record(guild, 'unmute', { userId: member.id, moderatorId: moderator.id, reason });
   await logs.mod(guild, 'mod_unmute', { color: 'ok', title: 'Parole rendue au membre', user: member.user, fields: fields(member.id, moderator, reason) });
   return { ok: true };
 }
@@ -164,6 +170,7 @@ const busy = new Set(); // une seule action automatique à la fois par membre
 async function warn(guild, member, { moderator, reason = null, rule = null }) {
   const cfg = loadConfig(guild.id);
   const currentId = Number(stmts.add.run(guild.id, member.id, moderator.id, rule, reason, now()).lastInsertRowid);
+  journal.record(guild, 'warn', { userId: member.id, moderatorId: moderator.id, reason, infractionId: currentId });
   const total = countSince(guild.id, member.id);
   await dm(guild, cfg, member.user, `⚠️ Tu as reçu un avertissement sur **${guild.name}**.`, reason);
   await logs.mod(guild, 'mod_warn', { color: 'warn', title: rule ? 'Avertissement automatique' : 'Avertissement', user: member.user, currentId, fields: fields(member.id, moderator, reason, [['Infractions', total, true]]) });
@@ -175,6 +182,7 @@ async function warn(guild, member, { moderator, reason = null, rule = null }) {
 async function unwarn(guild, userId, id, { moderator }) {
   const row = stmts.remove.get(id, guild.id, userId);
   if (!row) return null;
+  journal.record(guild, 'unwarn', { userId, moderatorId: moderator.id, reason: row.reason });
   const user = await guild.client.users.fetch(userId).catch(() => null);
   if (user && guild.members.cache.has(userId)) await dm(guild, loadConfig(guild.id), user, `✅ Un de tes avertissements a été retiré sur **${guild.name}**.`, row.reason);
   await logs.mod(guild, 'mod_unwarn', {
@@ -235,6 +243,7 @@ async function tick(client) {
       if (row.until && row.until <= t) {
         // Discord lève l'exclusion tout seul : il reste à l'oublier et à le signaler
         forget(guild.id, row.user_id, 'mute');
+        journal.record(guild, 'unmute', { userId: row.user_id, moderatorId: bot.id, reason: 'Fin du mute temporaire' });
         if (member) await logs.mod(guild, 'mod_unmute', { color: 'ok', title: 'Parole rendue au membre', user: member.user, fields: fields(member.id, bot, 'Fin du mute temporaire') });
       } else if (member) {
         // Exclusion retirée à la main entre-temps : on ne la remet pas
@@ -249,6 +258,8 @@ async function tick(client) {
 }
 
 function start(client) {
+  journal.importExisting(client.user.id);
+  journal.prune();
   let running = false;
   const run = () => {
     if (client.token === null) return clearInterval(timer); // bot perso arrêté
@@ -261,9 +272,24 @@ function start(client) {
   run();
 }
 
+// Sanction faite dans Discord, sans passer par Aiby : elle va aussi dans l'historique
+function recordManual(guild, row) {
+  let action = { member_ban: 'ban', member_unban: 'unban', member_kick: 'kick' }[row.kind];
+  let duration = null;
+  if (row.kind === 'member_timeout') {
+    let until = null;
+    try { until = JSON.parse(row.changes).find((c) => c.key === 'communication_disabled_until')?.new; } catch { /* détail illisible */ }
+    action = until ? 'mute' : 'unmute';
+    // Arrondi à la minute : l'événement arrive une ou deux secondes après
+    if (until) duration = Math.max(60, Math.round((new Date(until).getTime() / 1000 - row.created_at) / 60) * 60) || null;
+  }
+  if (action) journal.record(guild, action, { userId: row.target_id, moderatorId: row.executor_id, reason: row.reason, duration });
+}
+
 // Quelqu'un (pas Aiby) a levé ou changé la sanction à la main dans Discord : elle n'est plus à nous
 function onAuditEntry(guild, row) {
   if (!row || row.executor_id === guild.client.user.id) return;
+  if (loadConfig(guild.id).enabled) recordManual(guild, row);
   if (row.kind === 'member_timeout') forget(guild.id, row.target_id, 'mute');
   if (row.kind === 'member_unban' || row.kind === 'member_ban') forget(guild.id, row.target_id, 'ban');
 }

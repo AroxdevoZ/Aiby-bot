@@ -220,6 +220,8 @@ function startDashboard(client) {
     if (!req.session.csrf) req.session.csrf = crypto.randomBytes(32).toString('hex');
     res.locals.csrf = req.session.csrf;
     res.locals.user = req.session.user || null;
+    // Catégories réduites du menu (cookie écrit par menu.js) : lues ici pour que le menu s'affiche bon du premier coup
+    res.locals.navClosed = (/(?:^|; )nav_closed=([a-z.]{0,200})(?:;|$)/.exec(req.headers.cookie || '')?.[1] || '').split('.').filter(Boolean);
     res.locals.flash = req.session.flash || null;
     delete req.session.flash;
 
@@ -2213,7 +2215,7 @@ function startDashboard(client) {
 
   // ---------- Modération ----------
   require('./moderation')(app, {
-    requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, list, SNOWFLAKE, guildView,
+    requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, list, SNOWFLAKE, guildView, findUserIds, nameOf, avatarOf, fmtDate,
     channelPicker: (guild) => [...guild.channels.cache.values()]
       .filter((c) => XP_CHANNEL_TYPES.includes(c.type))
       .sort((a, b) => a.rawPosition - b.rawPosition || a.type - b.type)

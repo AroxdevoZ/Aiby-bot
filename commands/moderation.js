@@ -5,6 +5,7 @@ const {
 const { COMMANDS, MAX_DURATION_S, loadConfig, parseDuration, formatDuration } = require('../modules/moderation/config');
 const sanctions = require('../modules/moderation/sanctions');
 const logs = require('../modules/moderation/logs');
+const journal = require('../modules/moderation/journal');
 const unwarn = require('../modules/moderation/unwarn');
 
 const COLOR = 0x8b4fd0;
@@ -160,7 +161,9 @@ const DEFS = {
         const n = sanctions.totalInfractions(i.guildId);
         return answer(i, `Rien n’a été supprimé. Le serveur compte **${n}** infraction(s) : relance avec \`confirmer: Vrai\` pour tout effacer.`);
       }
-      return answer(i, `🧹 **${sanctions.clearAllInfractions(i.guildId)}** infraction(s) supprimée(s).`);
+      const removed = sanctions.clearAllInfractions(i.guildId);
+      if (removed) journal.record(i.guild, 'reset', { moderatorId: i.user.id, amount: removed });
+      return answer(i, `🧹 **${removed}** infraction(s) supprimée(s).`);
     },
   },
   clear: {
@@ -189,6 +192,7 @@ const DEFS = {
       if (!picked.length) return failed(i, 'aucun message à supprimer (les messages épinglés ou de plus de 14 jours sont gardés).');
       logs.markDeleted(picked.map((m) => m.id));
       const done = await i.channel.bulkDelete(picked, true);
+      journal.record(i.guild, 'clear', { userId: user?.id, moderatorId: i.user.id, channelId: i.channelId, amount: done.size });
       await logs.mod(i.guild, 'mod_clear', {
         color: 'danger', title: 'Messages supprimés avec /clear', user: i.user,
         fields: [['Par', logs.who(i.user.id), true], ['Salon', `<#${i.channelId}>`, true], ['Messages', done.size, true], ['Messages de', user && logs.who(user.id), true]],

@@ -3,6 +3,7 @@ const { RULES, RULE, loadConfig, handles, canReadContent, inChannels, isImmune }
 const { CHECKS, hasPing, inviteCodes, fold } = require('./checks');
 const sanctions = require('./sanctions');
 const logs = require('./logs');
+const journal = require('./journal');
 
 const NOTICE_MS = 8000; // les rappels dans le salon s'effacent tout seuls
 
@@ -117,6 +118,7 @@ async function checkRestricted(message, cfg) {
     await message.author.send({ content: `🗑️ Ton message dans <#${message.channelId}> (**${message.guild.name}**) a été supprimé : ce salon est réservé ${allowed}.` }).catch(() => {});
   }
   if (cfg.restrictedNotify.reply) await notice(message.channel, `<@${message.author.id}>, ce salon est réservé ${allowed}.`, message.author.id);
+  journal.record(message.guild, 'automod', { userId: message.author.id, moderatorId: message.client.user.id, reason: 'Salon restreint', channelId: message.channelId, content: message.content });
   await logs.mod(message.guild, 'mod_automod', {
     color: 'danger', title: 'Message supprimé (salon restreint)', user: message.author,
     fields: [['Membre', logs.who(message.author.id), true], ['Salon', `<#${message.channelId}>`, true], ['Contenu', message.content]],
@@ -149,6 +151,7 @@ async function onMessage(message, { edited = false } = {}) {
   const { reason } = RULE[hit.key];
   const removed = action === 'warn' ? false : await remove(hit.messages);
   if (removed) {
+    journal.record(guild, 'automod', { userId: author.id, moderatorId: client.user.id, reason, channelId: message.channelId, amount: hit.messages.length, content: text });
     await logs.mod(guild, 'mod_automod', {
       color: 'danger', title: hit.messages.length > 1 ? `${hit.messages.length} messages supprimés` : 'Message supprimé', user: author,
       fields: [['Membre', logs.who(author.id), true], ['Salon', `<#${message.channelId}>`, true], ['Règle', reason, true], ['Contenu', text]],

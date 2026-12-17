@@ -3,6 +3,8 @@
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
 const m = require('../modules/moderation/config');
 const embeds = require('../modules/moderation/embeds');
+const sanctions = require('../modules/moderation/sanctions');
+const journal = require('../modules/moderation/journal');
 const modLogs = require('../modules/moderation/logs');
 const { inviteCodes } = require('../modules/moderation/checks');
 const customBots = require('../modules/customBots');
@@ -18,7 +20,7 @@ const SEND = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages,
 const RESTRICTED_TYPES = [...TEXT_TYPES, ChannelType.GuildVoice];
 
 module.exports = function registerModerationRoutes(app, h) {
-  const { requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, list, SNOWFLAKE, guildView, channelPicker } = h;
+  const { requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, list, SNOWFLAKE, guildView, channelPicker, findUserIds, nameOf, avatarOf, fmtDate } = h;
   const base = (gid) => `/guild/${gid}/moderation`;
   const on = (v) => v === 'on';
   const channelsOf = (guild, types) => [...guild.channels.cache.values()]
@@ -267,6 +269,117 @@ module.exports = function registerModerationRoutes(app, h) {
         hideAvatars: on(b.logHideAvatars),
       },
     }, warnings);
+  });
+
+  // ---------- Logs > Modération : historique ----------
+  const PER_PAGE = 50;
+  const historyUrl = (guild) => `${base(guild.id)}/history`;
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const nextDay = (d) => new Date(Date.parse(`${d}T12:00:00Z`) + 86400_000).toISOString().slice(0, 10);
+  // Minuit à Paris pour ce jour, en secondes (heure d'été comprise)
+  function midnight(day) {
+    const utc = Date.parse(`${day}T00:00:00Z`);
+    if (Number.isNaN(utc)) return null;
+    const local = Date.parse(`${new Date(utc).toLocaleString('sv-SE', { timeZone: 'Europe/Paris' }).replace(' ', 'T')}Z`);
+    return (utc - (local - utc)) / 1000;
+  }
+
+  // Le détail d'une ligne, en texte (page et export CSV)
+  function detailsOf(guild, r) {
+    const out = [];
+    if (r.action === 'mute' || r.action === 'ban') out.push(r.duration ? `Durée : ${m.formatDuration(r.duration)}` : 'Sans fin');
+    if (r.channel_id) out.push(`Salon : #${guild.channels.cache.get(r.channel_id)?.name || 'supprimé'}`);
+    if (r.amount && (r.action !== 'automod' || r.amount > 1)) out.push(r.action === 'reset' ? `${r.amount} infraction(s)` : `${r.amount} message(s)`);
+    return out;
+  }
+
+  app.get('/guild/:guildId/moderation/history', requireLogin, requireGuildAdmin, async (req, res, next) => {
+    try {
+      const { guild, query } = req;
+      const q = (k, max = 100) => str(query[k]).trim().slice(0, max);
+      const pick = (k, allowed) => (allowed.includes(q(k)) ? q(k) : '');
+      const day = (k) => (DATE_RE.test(q(k)) && midnight(q(k)) !== null ? q(k) : '');
+      const form = {
+        member: q('member'), by: q('by'), text: q('text'), origin: pick('origin', ['manual', 'auto']), from: day('from'), to: day('to'),
+        sort: pick('sort', ['old']), types: list(query.type).filter((t) => Object.hasOwn(journal.ACTIONS, t)),
+      };
+      const [userIds, moderatorIds] = await Promise.all([form.member ? findUserIds(guild, form.member) : null, form.by ? findUserIds(guild, form.by) : null]);
+      const filters = {
+        userIds, moderatorIds, actions: form.types, origin: form.origin, text: form.text, sort: form.sort,
+        from: form.from ? midnight(form.from) : null, to: form.to ? midnight(nextDay(form.to)) : null, // « au » inclut toute la journée
+      };
+
+      if (query.format === 'csv') {
+        const { rows } = journal.search(guild.id, filters, { limit: 10000 });
+        // Un tableur exécute les cellules qui commencent par = + - @ : on les neutralise
+        const cell = (v) => { const s = String(v ?? ''); return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; };
+        const lines = [['Date', 'Action', 'Membre', 'ID membre', 'Fait par', 'ID auteur', 'Origine', 'Raison', 'Détails', 'Message', 'Avertissement actif'].join(';')];
+        for (const r of rows) {
+          lines.push([
+            fmtDate(r.created_at), journal.ACTIONS[r.action]?.label || r.action, r.user_id ? nameOf(guild, r.user_id) : '', r.user_id,
+            r.moderator_id ? nameOf(guild, r.moderator_id) : '', r.moderator_id, r.auto ? 'Automatique' : 'Manuelle', r.reason, detailsOf(guild, r).join(' | '), r.content,
+            r.action === 'warn' ? (r.active ? 'oui' : 'non') : '',
+          ].map(cell).join(';'));
+        }
+        res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="logs-moderation-${guild.id}.csv"` });
+        return res.send(`\ufeff${lines.join('\r\n')}`);
+      }
+
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(form)) {
+        if (k === 'types') v.forEach((t) => params.append('type', t));
+        else if (v) params.set(k, v);
+      }
+      const url = (extra = {}) => {
+        const p = new URLSearchParams(params);
+        for (const [k, v] of Object.entries(extra)) p.set(k, v);
+        const s = p.toString();
+        return `${historyUrl(guild)}${s ? `?${s}` : ''}`;
+      };
+
+      const { stats } = journal.search(guild.id, filters, { limit: 0 });
+      const pages = Math.max(1, Math.ceil(stats.total / PER_PAGE));
+      const page = Math.min(pages, Math.max(1, Number.parseInt(query.page, 10) || 1));
+      const { rows } = journal.search(guild.id, filters, { limit: PER_PAGE, offset: (page - 1) * PER_PAGE });
+      const person = (id, key) => (id ? { name: nameOf(guild, id), avatar: avatarOf(guild, id), url: url({ [key]: id }) } : null);
+
+      return res.render('mod-history', {
+        guild: guildView(guild), active: 'modlogs', base: historyUrl(guild), settingsUrl: base(guild.id), enabled: m.loadConfig(guild.id).enabled,
+        form, actions: journal.ACTIONS, stats,
+        rows: rows.map((r) => ({
+          id: r.infraction_id, a: journal.ACTIONS[r.action] || { label: r.action, icon: 'file-text' }, date: fmtDate(r.created_at), auto: Boolean(r.auto),
+          member: person(r.user_id, 'member'), by: person(r.moderator_id, 'by'), reason: r.reason, details: detailsOf(guild, r), content: r.content,
+          isWarn: r.action === 'warn', active: Boolean(r.active), userId: r.user_id,
+        })),
+        page, pages, query: new URLSearchParams([...params, ['page', String(page)]]).toString(),
+        prevUrl: page > 1 ? url({ page: page - 1 }) : null, nextUrl: page < pages ? url({ page: page + 1 }) : null,
+        csvUrl: url({ format: 'csv' }), filtered: params.size > 0,
+        presets: [
+          { label: 'Sanctions', url: `${historyUrl(guild)}?type=warn&type=mute&type=kick&type=ban` },
+          { label: 'Avertissements', url: `${historyUrl(guild)}?type=warn` },
+          { label: 'Auto-modération', url: `${historyUrl(guild)}?origin=auto` },
+          { label: 'Fait par le staff', url: `${historyUrl(guild)}?origin=manual` },
+        ],
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Retirer un avertissement depuis l'historique
+  app.post('/guild/:guildId/moderation/history/unwarn', requireLogin, writeLimiter, requireGuildAdmin, async (req, res, next) => {
+    try {
+      const { guild, body: b } = req;
+      const id = Number(str(b.id));
+      const userId = str(b.userId);
+      const row = Number.isSafeInteger(id) && SNOWFLAKE.test(userId)
+        ? await sanctions.unwarn(guild, userId, id, { moderator: { id: req.session.user.id } }) : null;
+      setFlash(req, row ? 'success' : 'warning', row ? `Avertissement retiré à ${nameOf(guild, userId)} ✅` : 'Cet avertissement a déjà été retiré.');
+      const back = new URLSearchParams(str(b.back).slice(0, 2000)).toString(); // retour à la même recherche
+      res.redirect(`${historyUrl(guild)}${back ? `?${back}` : ''}`);
+    } catch (err) {
+      next(err);
+    }
   });
 
   // ---------- Embed d'un log (mode avancé) ----------
