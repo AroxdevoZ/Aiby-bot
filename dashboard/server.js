@@ -27,6 +27,7 @@ const tempVoice = require('../modules/tempVoice');
 const staffRating = require('../modules/staffRating');
 const tickets = require('../modules/tickets');
 const polls = require('../modules/polls');
+const moderation = require('../modules/moderation/config');
 const { createRankCard } = require('../utils/rankCard');
 const authRouter = require('./auth');
 const { icon, LOG_TYPE_ICONS, ROLE_STYLE_ICONS } = require('./icons');
@@ -200,7 +201,7 @@ function startDashboard(client) {
   app.use('/static', express.static(path.join(__dirname, 'public')));
   // Les navigateurs demandent /favicon.ico à la racine même sans <link>
   app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, 'public', 'icons', 'favicon.ico')));
-  app.use(express.urlencoded({ extended: false, limit: '20kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '60kb' }));
   app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false }));
 
   app.use(
@@ -247,7 +248,7 @@ function startDashboard(client) {
 
   // Liste des serveurs que l'utilisateur peut gérer (et où le bot est présent)
   const inviteUrl = () =>
-    `https://discord.com/oauth2/authorize?client_id=${process.env.CLIENT_ID}&scope=bot%20applications.commands&permissions=286387408`;
+    `https://discord.com/oauth2/authorize?client_id=${process.env.CLIENT_ID}&scope=bot%20applications.commands&permissions=1099798015190`;
 
   app.get('/servers', requireLogin, (req, res) => {
     const guilds = (req.session.guilds || []).map((g) => {
@@ -300,6 +301,8 @@ function startDashboard(client) {
     const srTotals = staffRating.totals(guild.id);
     const pollCfg = polls.loadConfig(guild.id);
     const pollTotals = polls.totals(guild.id);
+    const modCfg = moderation.loadConfig(guild.id);
+    const modRules = Object.values(modCfg.automod.rules).filter((r) => r.action !== 'off').length;
 
     const modules = [
       {
@@ -333,6 +336,14 @@ function startDashboard(client) {
         summary: `${panels.length} panneau(x), ${published} publié(s)`,
         state: published > 0 ? 'on' : 'off',
         stateLabel: published > 0 ? 'Actif' : 'Aucun panneau publié',
+      },
+      {
+        icon: 'gavel',
+        name: 'Modération',
+        href: `/guild/${guild.id}/moderation`,
+        summary: `${modRules} règle(s) active(s) · ${modCfg.autoActions.length} action(s) automatique(s)`,
+        state: modCfg.enabled ? 'on' : 'off',
+        stateLabel: modCfg.enabled ? 'Actif' : 'Désactivé',
       },
       {
         icon: 'volume',
@@ -2199,6 +2210,15 @@ function startDashboard(client) {
 
   // ---------- Salons temporaires ----------
   require('./tempVoice')(app, { requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, SNOWFLAKE, guildView });
+
+  // ---------- Modération ----------
+  require('./moderation')(app, {
+    requireLogin, requireGuildAdmin, strictLimiter, writeLimiter, setFlash, str, list, SNOWFLAKE, guildView,
+    channelPicker: (guild) => [...guild.channels.cache.values()]
+      .filter((c) => XP_CHANNEL_TYPES.includes(c.type))
+      .sort((a, b) => a.rawPosition - b.rawPosition || a.type - b.type)
+      .map((c) => ({ id: c.id, name: c.name, icon: CHANNEL_ICON[c.type] || 'hash' })),
+  });
 
   // ---------- Notes du staff ----------
   require('./staffRating')(app, {

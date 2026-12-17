@@ -19,6 +19,14 @@ const CATEGORIES = [
   { id: 'economy', label: '💰 Économie', commands: ['solde', 'boutique', 'coins'] },
   { id: 'pets', label: '🐾 Pets', commands: ['pet', 'admin'] },
   { id: 'voice', label: '🔊 Salons vocaux temporaires', prefix: 'voice-' },
+  {
+    id: 'moderation',
+    label: '🔨 Modération',
+    commands: [
+      'warn', 'unwarn', 'infractions', 'mute', 'tempmute', 'unmute', 'kick', 'ban', 'tempban', 'unban', 'clear', 'slowmode',
+      'user-info', 'role-info', 'server-info', 'clear-all-infractions',
+    ],
+  },
   { id: 'staff', label: '⭐ Staff', commands: ['staff'] },
   { id: 'config', label: '⚙️ Configuration du serveur', commands: ['bienvenue', 'aurevoir', 'panneau', 'episodes'] },
 ];
@@ -43,6 +51,19 @@ const DETAILS = {
   aurevoir: 'Réservé au staff. Règle le message envoyé quand un membre quitte le serveur : salon, texte (mêmes variables que /bienvenue), activation et test.',
   panneau: 'Réservé au staff. Crée des panneaux de rôles : les membres choisissent eux-mêmes leurs rôles avec un menu. Crée le panneau, ajoute les rôles, puis publie-le dans un salon.',
   staff: 'Note un membre du staff de 1 à 5 étoiles avec `/staff noter` (dans les salons autorisés), ou affiche sa note moyenne avec `/staff note`. Tu peux ajouter un commentaire à ta note ; seul le staff du serveur voit qui a mis quelle note.',
+  warn: 'Réservé au staff. Ajoute une infraction à un membre et le prévient en message privé. Quand le seuil réglé dans le dashboard est atteint, la sanction automatique s’applique (muet, expulsion, ban…).',
+  unwarn: 'Réservé au staff. Retire un avertissement à un membre. S’il en a plusieurs, choisis dans la liste celui à retirer. Une sanction déjà appliquée (muet, ban…) reste en place.',
+  infractions: 'Réservé au staff. Affiche les infractions d’un membre : sur 24 heures, sur 7 jours, au total, et les 10 dernières avec leur raison.',
+  mute: 'Réservé au staff. Rend un membre muet (écrit et vocal) jusqu’au `/unmute`.',
+  tempmute: 'Réservé au staff. Rend un membre muet pendant une `duree` : `10m`, `2h`, `1h30`, `3j`, `1sem`…',
+  unmute: 'Réservé au staff. Rend la parole à un membre muet.',
+  kick: 'Réservé au staff. Expulse un membre du serveur ; il peut revenir avec une invitation.',
+  ban: 'Réservé au staff. Bannit un membre, même s’il n’est plus sur le serveur (colle son identifiant). `supprimer_messages` efface aussi ses messages récents.',
+  tempban: 'Réservé au staff. Bannit un membre pendant une `duree` (`12h`, `7j`, `1sem`…). Il est débanni tout seul à la fin.',
+  unban: 'Réservé au staff. Débannit un membre : colle son identifiant dans `membre`.',
+  clear: 'Réservé au staff. Supprime les derniers messages du salon (100 au maximum), ou seulement ceux d’un `membre`. Les messages épinglés sont gardés ; ceux de plus de 14 jours ne peuvent pas être supprimés (limite de Discord).',
+  slowmode: 'Réservé au staff. Impose un délai entre deux messages dans un salon (`10s`, `5m`…, 6 h au maximum). `0` le désactive.',
+  'clear-all-infractions': 'Réservé aux gestionnaires du serveur. Supprime définitivement les infractions de TOUS les membres. Il faut mettre `confirmer` sur Vrai.',
   episodes: 'Réservé au staff. Annonce les épisodes VF du jour d’après le planning du Bureau des Otakus : récap quotidien, alerte à chaque sortie, rôle à mentionner.',
 };
 const VOICE_DETAIL =

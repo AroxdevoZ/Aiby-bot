@@ -19,6 +19,7 @@ const INVITE_PERMS = new PermissionsBitField([
   PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AddReactions,
   PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ViewAuditLog,
   PermissionFlagsBits.ManageChannels, PermissionFlagsBits.MoveMembers, PermissionFlagsBits.Connect, // salons temporaires
+  PermissionFlagsBits.ModerateMembers, PermissionFlagsBits.KickMembers, PermissionFlagsBits.BanMembers, // modération
 ]).bitfield.toString();
 
 const clients = new Map(); // guildId -> Client
@@ -205,4 +206,7 @@ function publicView(guildId) {
   };
 }
 
-module.exports = { MODULE, DEFAULTS, isActive, guildFor, startAll, save, remove, publicView };
+// Le serveur vu par le bot qui s'en occupe : le bot perso s'il est actif, sinon Aiby (null si aucun n'y est)
+const anyGuild = (guildId) => guildFor(guildId) || mainClient?.guilds.cache.get(guildId) || null;
+
+module.exports = { MODULE, DEFAULTS, isActive, guildFor, anyGuild, startAll, save, remove, publicView };

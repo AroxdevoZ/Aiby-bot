@@ -1,0 +1,371 @@
+<%- include('partials/guild-head', { title: 'Modération', guild, active }) %>
+<%
+  const unitOptions = (sel) => Object.entries(m.UNITS).map(([k, u]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${u[0]}</option>`).join('');
+  const slugOf = tabs.find((t) => t.key === tab).slug;
+%>
+
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('gavel') %></span>
+    <h1>Modération</h1>
+    <p class="muted">Garde ton serveur en sécurité avec l'auto-modération, les sanctions et un salon de logs.</p>
+  </div>
+  <form method="post" action="<%= base %>/toggle" class="tv-switch" id="mod-toggle">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="tab" value="<%= tab %>">
+    <label class="toggle">
+      <span><%= cfg.enabled ? 'Actif' : 'Inactif' %></span>
+      <input type="checkbox" name="enabled" <%= cfg.enabled ? 'checked' : '' %>>
+      <span class="slider"></span>
+    </label>
+    <noscript><button class="btn ghost small" type="submit">Appliquer</button></noscript>
+  </form>
+</div>
+
+<nav class="tabs" aria-label="Modération">
+  <% tabs.forEach(t => { %><a href="<%= base + t.slug %>" class="<%= t.key === tab ? 'on' : '' %>" <%- t.key === tab ? 'aria-current="page"' : '' %>><%= t.label %></a><% }) %>
+</nav>
+
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.text %></div><% } %>
+<% if (missing.length) { %>
+  <div class="alert warning">Il manque des permissions au bot sur ce serveur : <strong><%= missing.join(', ') %></strong>. Ajoute-les à son rôle dans les paramètres du serveur.</div>
+<% } %>
+<% if (!canRead && (tab === 'automod' || tab === 'logs')) { %>
+  <div class="alert warning">« Message Content Intent » n'est pas coché pour ce bot sur le portail développeur de Discord : il ne peut pas lire les messages. L'auto-modération et les salons restreints sont en pause, et les logs de messages n'ont pas de contenu. Coche l'option, puis redémarre le bot.</div>
+<% } %>
+
+<form method="post" action="<%= base + slugOf %>" class="settings" id="mod-form">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+
+<% if (tab === 'automod') { %>
+  <section class="panel">
+    <header>
+      <h2>Règles d'auto-modération</h2>
+      <p>Choisis ce qui se passe quand une règle se déclenche. « Avertir » ajoute une infraction au membre.</p>
+    </header>
+    <div class="fields">
+      <div class="mod-rules">
+        <% m.RULES.forEach(r => { const c = cfg.automod.rules[r.key]; const hasOpts = r.params || r.words || r.domains || r.guilds || r.pings; %>
+          <div class="mod-rule">
+            <label class="field">
+              <span class="lbl"><%= r.label %></span>
+              <select name="<%= r.key %>_action" data-rule>
+                <% Object.entries(m.RULE_ACTIONS).forEach(([k, l]) => { %><option value="<%= k %>" <%= c.action === k ? 'selected' : '' %>><%= l %></option><% }) %>
+              </select>
+              <span class="hint"><%= r.desc %></span>
+            </label>
+            <% if (hasOpts) { %>
+              <details class="mod-opts">
+                <summary><%- icon('settings') %> Réglages</summary>
+                <div class="fields">
+                  <% (r.params || []).forEach(p => { %>
+                    <label class="field">
+                      <span class="lbl"><%= p.label %></span>
+                      <input type="number" name="<%= r.key %>_<%= p.key %>" min="<%= p.min %>" max="<%= p.max %>" value="<%= c[p.key] %>" required>
+                    </label>
+                  <% }) %>
+                  <% if (r.words) { %>
+                    <label class="field">
+                      <span class="lbl">Liste des mots</span>
+                      <textarea name="<%= r.key %>_words" rows="6" maxlength="3000" placeholder="Un mot ou une expression par ligne"><%= c.words.join('\n') %></textarea>
+                      <span class="hint"><code>mot</code> : le mot entier seulement. <code>mot*</code> : aussi les mots qui commencent ainsi. <code>*mot*</code> : partout.</span>
+                    </label>
+                  <% } %>
+                  <% if (r.pings) { %>
+                    <div class="field">
+                      <span class="lbl">Pings bloqués</span>
+                      <div class="chips-check">
+                        <% Object.entries(m.PING_KINDS).forEach(([k, x]) => { %><label class="check-chip"><input type="checkbox" name="<%= r.key %>_<%= k %>" <%= c[k] ? 'checked' : '' %>><span><%= x.label %></span></label><% }) %>
+                      </div>
+                      <span class="hint">Répondre à un message reste permis.</span>
+                    </div>
+                    <div class="field">
+                      <span class="lbl">Rôles qui peuvent ping</span>
+                      <input type="text" class="picker-filter" data-target="ping-roles" placeholder="Rechercher un rôle…" aria-label="Rechercher un rôle">
+                      <div class="picker" id="ping-roles">
+                        <% roles.forEach(x => { %>
+                          <label class="pick">
+                            <input type="checkbox" <% if (x.admin) { %>checked disabled<% } else { %>name="<%= r.key %>_roleIds" value="<%= x.id %>" <%= c.roleIds.includes(x.id) ? 'checked' : '' %><% } %>>
+                            <span>@<%= x.name %></span>
+                          </label>
+                        <% }) %>
+                      </div>
+                      <span class="hint">Les rôles grisés et les rôles immunisés peuvent toujours ping.</span>
+                    </div>
+                  <% } %>
+                  <% if (r.guilds) { %>
+                    <% if (c.guilds.length) { %>
+                      <div class="field">
+                        <span class="lbl">Serveurs autorisés</span>
+                        <div class="chips-check">
+                          <% c.guilds.forEach(g => { %><label class="check-chip" title="<%= g.id %>"><input type="checkbox" name="<%= r.key %>_guilds" value="<%= g.id %>" checked><span><%= g.name %></span></label><% }) %>
+                        </div>
+                        <span class="hint">Décoche un serveur pour le retirer.</span>
+                      </div>
+                    <% } %>
+                    <label class="field">
+                      <span class="lbl">Autoriser un serveur</span>
+                      <textarea name="<%= r.key %>_add" rows="3" maxlength="1000" placeholder="https://discord.gg/…"></textarea>
+                      <span class="hint">Une invitation (ou un identifiant de serveur) par ligne, 10 à la fois. Toutes les invitations de ce serveur seront autorisées, même si ce lien expire.</span>
+                    </label>
+                  <% } %>
+                  <% if (r.domains) { %>
+                    <label class="field">
+                      <span class="lbl">Sites autorisés</span>
+                      <textarea name="<%= r.key %>_allowed" rows="6" maxlength="2000" placeholder="bureau-des-otakus.fr"><%= c.allowed.join('\n') %></textarea>
+                      <span class="hint">Un site par ligne, sous-domaines compris. Garde tenor.com et giphy.com pour les GIF.</span>
+                    </label>
+                  <% } %>
+                </div>
+              </details>
+            <% } else { %>
+              <span class="mod-none">Aucun réglage nécessaire</span>
+            <% } %>
+          </div>
+        <% }) %>
+      </div>
+
+      <label class="toggle">
+        <input type="checkbox" name="ignoreBots" <%= cfg.automod.ignoreBots ? 'checked' : '' %>>
+        <span class="slider"></span>
+        <span>L'auto-modération ignore les autres bots</span>
+      </label>
+
+      <details class="mod-opts">
+        <summary><%- icon('hash') %> Salons ignorés par ces règles<% if (cfg.automod.ignoredChannelIds.length) { %> (<%= cfg.automod.ignoredChannelIds.length %>)<% } %></summary>
+        <div class="fields">
+          <div class="picker-tools"><input type="text" class="picker-filter" data-target="ignored-picker" placeholder="Rechercher un salon ou une catégorie…"></div>
+          <div class="picker" id="ignored-picker">
+            <% channels.forEach(c => { %>
+              <label class="pick">
+                <input type="checkbox" name="ignoredChannelIds" value="<%= c.id %>" <%= cfg.automod.ignoredChannelIds.includes(c.id) ? 'checked' : '' %>>
+                <span class="pick-name"><%- icon(c.icon) %><%= c.name %></span>
+              </label>
+            <% }) %>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <%
+    const autoRow = (a) => { const w = m.splitDuration(a.window); const d = m.splitDuration(a.duration || 3600); %>
+      <li class="mod-auto">
+        <select name="autoAction" aria-label="Action" data-auto>
+          <% Object.entries(m.AUTO_ACTIONS).forEach(([k, x]) => { %><option value="<%= k %>" <%- x.timed ? 'data-timed' : '' %> <%= a.action === k ? 'selected' : '' %>><%= x.label %></option><% }) %>
+        </select>
+        <span class="mod-auto-part" data-duration>
+          <span class="muted">pendant</span>
+          <input type="number" name="autoDuration" min="1" max="9999" value="<%= d.n %>" aria-label="Durée de la sanction" required>
+          <select name="autoDurationUnit" aria-label="Unité de la durée"><%- unitOptions(d.unit) %></select>
+        </span>
+        <span class="mod-auto-part">
+          <span class="muted">à partir de</span>
+          <input type="number" name="autoCount" min="1" max="50" value="<%= a.count %>" aria-label="Nombre d'infractions" required>
+          <span class="muted">infraction(s) en</span>
+          <input type="number" name="autoWindow" min="1" max="9999" value="<%= w.n %>" aria-label="Période" required>
+          <select name="autoWindowUnit" aria-label="Unité de la période"><%- unitOptions(w.unit) %></select>
+        </span>
+        <button type="button" class="icon-btn danger" data-remove title="Retirer" aria-label="Retirer"><%- icon('trash') %></button>
+      </li>
+  <% };
+    const restrictedRow = (r) => { const kinds = ['commands', 'images', 'videos'].filter((k) => r[k]); %>
+      <li class="mod-restricted">
+        <select name="restrictedChannel" aria-label="Salon">
+          <option value="">— Choisir un salon —</option>
+          <% restrictedChannels.forEach(c => { %><option value="<%= c.id %>" <%= c.id === r.channelId ? 'selected' : '' %>>#<%= c.name %></option><% }) %>
+          <% if (r.channelId && !restrictedChannels.some((c) => c.id === r.channelId)) { %><option value="<%= r.channelId %>" selected>Salon supprimé</option><% } %>
+        </select>
+        <input type="hidden" name="restrictedAllow" value="<%= kinds.join(',') %>">
+        <span class="chips-check">
+          <% [['commands', 'Commandes'], ['images', 'Images'], ['videos', 'Vidéos']].forEach(([k, l]) => { %>
+            <label class="check-chip"><input type="checkbox" data-allow="<%= k %>" <%= r[k] ? 'checked' : '' %>><span><%= l %></span></label>
+          <% }) %>
+        </span>
+        <button type="button" class="icon-btn danger" data-remove title="Retirer" aria-label="Retirer"><%- icon('trash') %></button>
+      </li>
+  <% }; %>
+
+  <section class="panel">
+    <header>
+      <h2>Actions automatiques</h2>
+      <p>Sanctionne tout seul les membres qui accumulent les infractions (auto-modération et <code>/warn</code>). Si plusieurs seuils sont atteints, la sanction la plus sévère s'applique.</p>
+    </header>
+    <div class="fields">
+      <ul class="mod-rows" id="auto-rows"><% cfg.autoActions.forEach(autoRow) %></ul>
+      <template id="auto-tpl"><% autoRow({ action: 'tempmute', count: 3, window: 1800, duration: 3600 }) %></template>
+      <div class="actions"><button type="button" class="btn ghost" data-add="auto" data-max="<%= m.MAX_AUTO_ACTIONS %>"><%- icon('plus') %> Ajouter une action automatique</button></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <header>
+      <h2>Salons restreints</h2>
+      <p>Des salons réservés aux images, aux vidéos ou aux commandes. Les autres messages y sont supprimés, sauf ceux des bots et des membres immunisés.</p>
+    </header>
+    <div class="fields">
+      <ul class="mod-rows" id="restricted-rows"><% cfg.restricted.forEach(restrictedRow) %></ul>
+      <template id="restricted-tpl"><% restrictedRow({}) %></template>
+      <div class="actions"><button type="button" class="btn ghost" data-add="restricted" data-max="<%= m.MAX_RESTRICTED %>"><%- icon('plus') %> Ajouter un salon</button></div>
+      <label class="toggle">
+        <input type="checkbox" name="restrictedDm" <%= cfg.restrictedNotify.dm ? 'checked' : '' %>>
+        <span class="slider"></span>
+        <span>Envoyer un message privé au membre quand son message est supprimé</span>
+      </label>
+      <label class="toggle">
+        <input type="checkbox" name="restrictedReply" <%= cfg.restrictedNotify.reply ? 'checked' : '' %>>
+        <span class="slider"></span>
+        <span>Répondre dans le salon quand un message est supprimé (la réponse s'efface après 8 secondes)</span>
+      </label>
+    </div>
+  </section>
+
+<% } else if (tab === 'admin') { %>
+  <section class="panel">
+    <header>
+      <h2>Rôles immunisés</h2>
+      <p>Ni l'auto-modération ni les commandes ne touchent ces membres. Le propriétaire et les rôles « Administrateur » ou « Gérer le serveur » sont toujours immunisés.</p>
+    </header>
+    <div class="fields">
+      <div class="picker-tools"><input type="text" class="picker-filter" data-target="roles-picker" placeholder="Rechercher un rôle…"></div>
+      <div class="picker" id="roles-picker">
+        <% roles.forEach(r => { %>
+          <label class="pick">
+            <input type="checkbox" <% if (r.admin) { %>checked disabled<% } else { %>name="immuneRoleIds" value="<%= r.id %>" <%= cfg.immuneRoleIds.includes(r.id) ? 'checked' : '' %><% } %>>
+            <span>@<%= r.name %><% if (r.admin) { %> <span class="tiny muted">(toujours immunisé)</span><% } %></span>
+          </label>
+        <% }) %>
+      </div>
+    </div>
+  </section>
+  <section class="panel">
+    <header>
+      <h2>Sanctions</h2>
+      <p>« Muet » utilise l'exclusion temporaire de Discord, sans rôle à régler. Aiby la prolonge elle-même au-delà de 28 jours.</p>
+    </header>
+    <label class="toggle">
+      <input type="checkbox" name="dmSanctions" <%= cfg.dmSanctions ? 'checked' : '' %>>
+      <span class="slider"></span>
+      <span>Prévenir le membre en message privé quand il est sanctionné, avec la raison</span>
+    </label>
+  </section>
+
+<% } else if (tab === 'logs') { %>
+  <section class="panel">
+    <header>
+      <h2>Enregistrement des logs</h2>
+      <p>Les événements cochés sont envoyés dans un salon Discord.</p>
+    </header>
+    <div class="fields">
+      <% const current = (id) => `${logRealGuildId}:${id}`; %>
+      <label class="toggle">
+        <input type="checkbox" name="logAdvanced" id="log-advanced" <%= cfg.logs.advanced ? 'checked' : '' %>>
+        <span class="slider"></span>
+        <span>Mode avancé : choisir un salon et un embed pour chaque log</span>
+      </label>
+      <div class="mod-log-target">
+        <!-- Affiché par le script : sans lui, la liste des salons est déjà groupée par serveur -->
+        <label class="field" id="log-guild-field" hidden>
+          <span class="lbl">Serveur des logs</span>
+          <select id="log-guild" name="logGuild">
+            <% logGroups.forEach(g => { %><option value="<%= g.id %>" <%= g.id === logGuildId ? 'selected' : '' %>><%= g.name %></option><% }) %>
+          </select>
+          <span class="hint">Les serveurs où se trouve Aiby et que tu gères.</span>
+        </label>
+        <label class="field">
+          <span class="lbl" id="log-channel-label">Salon des logs</span>
+          <select name="logChannel" id="log-channel">
+            <option value="">— Aucun —</option>
+            <% logGroups.forEach(g => { %>
+              <optgroup label="<%= g.name %>" data-guild="<%= g.id %>">
+                <% g.channels.forEach(c => { const v = g.id === logGuildId ? current(c.id) : `${g.id}:${c.id}`; %><option value="<%= v %>" <%= cfg.logs.channelId && v === current(cfg.logs.channelId) ? 'selected' : '' %>><%= c.name %></option><% }) %>
+              </optgroup>
+            <% }) %>
+          </select>
+          <span class="hint" id="log-channel-hint">Choisis un salon visible du staff seulement.</span>
+        </label>
+      </div>
+      <div class="mod-log-groups <%= cfg.logs.advanced ? 'advanced' : '' %>" id="log-groups">
+        <% m.LOG_EVENTS.forEach(g => { %>
+          <fieldset class="mod-log-group">
+            <legend><%= g.group %></legend>
+            <% Object.entries(g.events).forEach(([k, l]) => { const ch = cfg.logs.channels[k]; %>
+              <div class="mod-log-row">
+                <label class="toggle">
+                  <input type="checkbox" name="log_<%= k %>" <%= cfg.logs.events[k] ? 'checked' : '' %>>
+                  <span class="slider"></span>
+                  <span><%= l %></span>
+                </label>
+                <span class="mod-log-adv">
+                  <select name="ch_<%= k %>" data-route aria-label="Salon pour : <%= l %>">
+                    <option value="">Salon par défaut</option>
+                    <% if (ch) { %><option value="<%= ch %>" selected><%= logChannelName(ch) %></option><% } %>
+                  </select>
+                  <a class="btn ghost small" href="<%= base %>/logs/embed/<%= k %>" aria-label="Modifier l'embed : <%= l %>"><%- icon('pencil') %> Embed<% if (cfg.logs.embeds[k]) { %> <span class="dot on" title="Personnalisé"></span><% } %></a>
+                </span>
+              </div>
+            <% }) %>
+          </fieldset>
+        <% }) %>
+      </div>
+    </div>
+  </section>
+  <section class="panel">
+    <header>
+      <h2>Ignoré</h2>
+      <p>Les messages modifiés, supprimés et les invitations de ces salons et catégories ne sont pas enregistrés.</p>
+    </header>
+    <div class="fields">
+      <div class="picker-tools"><input type="text" class="picker-filter" data-target="log-picker" placeholder="Rechercher un salon ou une catégorie…"></div>
+      <div class="picker" id="log-picker">
+        <% channels.forEach(c => { %>
+          <label class="pick">
+            <input type="checkbox" name="logIgnoredIds" value="<%= c.id %>" <%= cfg.logs.ignoredChannelIds.includes(c.id) ? 'checked' : '' %>>
+            <span class="pick-name"><%- icon(c.icon) %><%= c.name %></span>
+          </label>
+        <% }) %>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" name="logIgnoreBots" <%= cfg.logs.ignoreBots ? 'checked' : '' %>>
+        <span class="slider"></span>
+        <span>Ne pas enregistrer les actions effectuées par des bots</span>
+      </label>
+      <label class="toggle">
+        <input type="checkbox" name="logHideAvatars" <%= cfg.logs.hideAvatars ? 'checked' : '' %>>
+        <span class="slider"></span>
+        <span>Ne pas afficher les avatars des utilisateurs</span>
+      </label>
+    </div>
+  </section>
+
+<% } else { %>
+  <section class="panel">
+    <header>
+      <h2>Commandes</h2>
+      <p>Une commande désactivée reste visible sur Discord mais ne répond plus.</p>
+    </header>
+    <ul class="tv-cmds">
+      <% m.COMMANDS.forEach(c => { %>
+        <li>
+          <div>
+            <strong>/<%= c.key %></strong>
+            <span class="muted"><%= c.description %> · <%= c.needs ? `permission « ${c.needs} »` : 'ouverte à tous' %></span>
+          </div>
+          <label class="toggle" title="Activer /<%= c.key %>">
+            <input type="checkbox" name="cmd_<%= c.key %>" aria-label="Activer /<%= c.key %>" <%= cfg.commands[c.key] ? 'checked' : '' %>>
+            <span class="slider"></span>
+          </label>
+        </li>
+      <% }) %>
+    </ul>
+  </section>
+<% } %>
+
+  <div class="savebar">
+    <button class="btn primary" type="submit">Enregistrer</button>
+    <span class="hint" id="mod-dirty">Chaque onglet s'enregistre séparément.</span>
+  </div>
+</form>
+
+<script src="/static/moderation.js" defer></script>
+<%- include('partials/guild-foot') %>

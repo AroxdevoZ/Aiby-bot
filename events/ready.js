@@ -10,6 +10,7 @@ const auditLog = require('../modules/auditLog');
 const pets = require('../modules/pets/interactions');
 const tempVoice = require('../modules/tempVoice');
 const polls = require('../modules/polls');
+const sanctions = require('../modules/moderation/sanctions');
 
 module.exports = {
   name: Events.ClientReady,
@@ -19,6 +20,7 @@ module.exports = {
     economy.startVoice(client); // coins en vocal, idem
     deleteAudit.primeAll(client).catch(() => {}); // pour savoir qui supprime les messages
     tempVoice.start(client).catch((err) => console.error('[tempVoice]', err)); // ménage des salons temporaires vides
+    sanctions.start(client); // fin des bans et des mutes temporaires
     polls.start(client); // fermeture automatique des sondages arrivés à échéance
     auditLog.start(client).catch((err) => console.error('[auditLog]', err)); // logs du serveur pour le dashboard
     if (client.isCustom) return; // le dashboard ne démarre qu'avec le bot principal

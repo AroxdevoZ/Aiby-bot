@@ -5,6 +5,7 @@ const pets = require('../modules/pets/interactions');
 const staffRating = require('../modules/staffRating');
 const tickets = require('../modules/tickets');
 const polls = require('../modules/polls');
+const unwarn = require('../modules/moderation/unwarn');
 
 module.exports = {
   name: Events.InteractionCreate,
@@ -51,6 +52,12 @@ module.exports = {
       // Sondages : votes, « Mes votes » et clôture « poll:… »
       if (interaction.isButton() && interaction.customId.startsWith('poll:')) {
         await polls.handleComponent(interaction);
+        return;
+      }
+
+      // Modération : menu de /unwarn « mod:unwarn:… »
+      if (interaction.isMessageComponent() && interaction.customId.startsWith('mod:unwarn:')) {
+        await unwarn.handleComponent(interaction);
         return;
       }
 

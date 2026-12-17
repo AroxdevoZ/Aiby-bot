@@ -191,7 +191,9 @@ const canRead = (guild) => Boolean(guild.members.me?.permissions.has(PermissionF
 async function record(guild, entry) {
   // L'événement ne contient que l'ID de l'auteur : on récupère son nom (et s'il s'agit d'un bot)
   const executor = entry.executor || (entry.executorId ? await guild.client.users.fetch(entry.executorId).catch(() => null) : null);
-  stmts.upsert.run(rowFromEntry(guild, entry, executor));
+  const row = rowFromEntry(guild, entry, executor);
+  stmts.upsert.run(row);
+  return row; // réutilisée par le salon de logs de la modération
 }
 
 // ---------- Synchronisation ----------

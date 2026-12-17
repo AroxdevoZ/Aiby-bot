@@ -1,0 +1,110 @@
+<%- include('partials/guild-head', { title: 'Embed · ' + label, guild, active }) %>
+
+<a class="crumb" href="<%= base %>/logs"><%- icon('arrow-left') %> Enregistrement des logs</a>
+<div class="page-head">
+  <div class="head-main">
+    <span class="head-icon"><%- icon('message') %></span>
+    <h1><%= label %></h1>
+    <p class="muted">L'embed envoyé dans le salon de ce log.<%= custom ? '' : ' Pour l’instant, c’est le modèle par défaut.' %></p>
+  </div>
+</div>
+
+<% if (flash) { %><div class="alert <%= flash.type %>"><%= flash.text %></div><% } %>
+<% if (!advanced) { %><div class="alert warning">Le mode avancé est désactivé : cet embed ne sera utilisé qu'une fois le mode avancé activé et enregistré dans l'onglet des logs.</div><% } %>
+
+<%
+  const fieldRow = (f) => { %>
+    <li class="item mod-field">
+      <div class="item-top">
+        <input type="text" name="fieldName" value="<%= f.name %>" maxlength="<%= limits.name %>" placeholder="Nom du champ" aria-label="Nom du champ" required data-var>
+        <input type="hidden" name="fieldInline" value="<%= f.inline ? 1 : 0 %>">
+        <label class="check-chip" title="Placer ce champ à côté du suivant"><input type="checkbox" data-inline <%= f.inline ? 'checked' : '' %>><span>Côte à côte</span></label>
+        <button type="button" class="icon-btn" data-move="-1" title="Monter" aria-label="Monter"><%- icon('arrow-up') %></button>
+        <button type="button" class="icon-btn" data-move="1" title="Descendre" aria-label="Descendre"><%- icon('arrow-down') %></button>
+        <button type="button" class="icon-btn danger" data-remove title="Retirer" aria-label="Retirer"><%- icon('trash') %></button>
+      </div>
+      <textarea name="fieldValue" rows="2" maxlength="<%= limits.value %>" placeholder="Contenu du champ" aria-label="Contenu du champ" required data-var><%= f.value %></textarea>
+    </li>
+<% }; %>
+
+<div class="cols">
+  <form method="post" action="<%= url %>" class="settings" id="embed-form" data-samples="<%= JSON.stringify(samples) %>" data-max="<%= limits.fields %>">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <section class="panel">
+      <header><h2>Contenu</h2></header>
+      <div class="fields">
+        <div class="mod-title-row">
+          <label class="field">
+            <span class="lbl">Titre</span>
+            <input type="text" name="title" value="<%= embed.title %>" maxlength="<%= limits.title %>" data-var>
+          </label>
+          <label class="field">
+            <span class="lbl">Couleur</span>
+            <input type="color" name="color" value="<%= embed.color %>">
+          </label>
+        </div>
+        <label class="field">
+          <span class="lbl">Texte</span>
+          <textarea name="description" rows="3" maxlength="<%= limits.description %>" placeholder="Facultatif" data-var><%= embed.description %></textarea>
+        </label>
+        <div class="field">
+          <span class="lbl">Champs</span>
+          <ul class="items" id="field-rows"><% embed.fields.forEach(fieldRow) %></ul>
+          <template id="field-tpl"><% fieldRow({ name: '', value: '', inline: false }) %></template>
+          <div class="actions"><button type="button" class="btn ghost" id="field-add"><%- icon('plus') %> Ajouter un champ</button></div>
+        </div>
+        <label class="field">
+          <span class="lbl">Pied de l'embed</span>
+          <input type="text" name="footer" value="<%= embed.footer %>" maxlength="<%= limits.footer %>" placeholder="Vide : le serveur d'origine, si les logs partent sur un autre serveur" data-var>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" name="header" <%= embed.header ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Nom et avatar du membre en haut</span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" name="thumbnail" <%= embed.thumbnail ? 'checked' : '' %>>
+          <span class="slider"></span>
+          <span>Grand avatar du membre à droite</span>
+        </label>
+      </div>
+    </section>
+
+    <div class="savebar">
+      <button class="btn primary" type="submit" name="do" value="save">Enregistrer</button>
+      <button class="btn ghost" type="submit" name="do" value="test">Enregistrer et envoyer un exemple</button>
+      <% if (custom) { %><button class="btn ghost" type="submit" name="do" value="reset" formnovalidate id="embed-reset"><%- icon('reset') %> Modèle par défaut</button><% } %>
+    </div>
+  </form>
+
+  <div class="preview-col mod-side">
+    <section class="panel">
+      <header>
+        <h2>Variables</h2>
+        <p>Clique dans un texte, puis sur une variable pour l'ajouter. Une ligne dont la variable est vide n'est pas affichée.</p>
+      </header>
+      <div class="chips-check" id="vars">
+        <% vars.forEach(v => { %><button type="button" class="chip-link mod-var" data-insert="{<%= v.key %>}" title="{<%= v.key %>}"><%= v.label %></button><% }) %>
+      </div>
+    </section>
+    <section class="panel">
+      <header><h2>Aperçu</h2><p>Avec des valeurs d'exemple.</p></header>
+      <div class="discord-msg">
+        <div class="who"><%= botName %> <span class="tag">APP</span></div>
+        <div class="embed mod-embed" id="pv">
+          <div class="mod-embed-body">
+            <div class="embed-author" id="pv-author"><span class="mod-pv-avatar"></span><%= samples['membre.nom'] || 'Membre' %></div>
+            <div class="embed-title" id="pv-title"></div>
+            <div class="embed-desc" id="pv-desc"></div>
+            <div class="mod-pv-fields" id="pv-fields"></div>
+            <div class="embed-foot" id="pv-foot"></div>
+          </div>
+          <span class="mod-pv-thumb" id="pv-thumb"></span>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="/static/mod-embed.js" defer></script>
+<%- include('partials/guild-foot') %>
